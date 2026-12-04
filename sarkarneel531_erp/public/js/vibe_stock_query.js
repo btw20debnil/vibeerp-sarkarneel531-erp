@@ -9,7 +9,7 @@
 				fields: [
 					{ fieldname: "txt", label: __("Search name or alias"), fieldtype: "Data" },
 					{ fieldname: "found", fieldtype: "HTML" },
-					{ fieldname: "item", label: __("Item"), fieldtype: "Link", options: "Item", default: defaultItem, change: () => show() },
+					{ fieldname: "item", label: __("Item Name"), fieldtype: "Link", options: "Item", default: defaultItem, change: () => show() },
 					{ fieldname: "stock", fieldtype: "HTML" },
 				],
 			});
@@ -20,7 +20,7 @@
 				if (txt.replace(/[^0-9a-z]/gi, "").length < 2) return box.empty();
 				const items = (await frappe.call("sarkarneel531_erp.vibe_parts.stock_query.find", { txt })).message || [];
 				box.html(items.length ? items.map((i) => `<div class="vq-item" data-code="${esc(i.item_code)}" style="cursor:pointer;padding:3px 6px;border-bottom:1px solid #eee;">` +
-					`<b>${esc(i.item_code)}</b> ${esc(i.item_name)} <span class="text-muted">${esc(i.aliases.map((a) => a.name).join(", "))}</span></div>`).join("")
+					`<b>${esc(i.item_code)}</b> <span class="text-muted">${esc(i.aliases.map((a) => a.name).join(", "))}</span></div>`).join("")
 					: `<p class="text-muted">${__("Nothing found")}</p>`);
 				box.find(".vq-item").on("click", function () { d.set_value("item", this.getAttribute("data-code")); box.empty(); });
 			};

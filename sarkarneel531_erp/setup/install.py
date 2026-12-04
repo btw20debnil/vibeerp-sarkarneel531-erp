@@ -18,8 +18,6 @@ CUSTOM_FIELDS: dict[str, list[dict]] = {
 PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Sales Invoice", "remarks", "allow_on_submit", "1", "Check"),
     ("POS Invoice", "remarks", "allow_on_submit", "1", "Check"),
-    ("Sales Invoice Item", "item_code", "label", "Name of Item", "Data"),
-    ("Sales Invoice Item", "uom", "label", "per", "Data"),
     ("Journal Entry", "user_remark", "label", "Narration", "Data"),
 ]
 
@@ -47,8 +45,9 @@ def after_migrate():
     from . import setup_data
 
     setup_data.apply()
-    from sarkarneel531_erp.vibe_parts import cost_level
+    from sarkarneel531_erp.vibe_parts import cost_level, name_once
 
     cost_level.apply()  # after setup_data: its permlevel 1 setters on invoice lines are replaced by level 7
+    name_once.apply()  # item code box labelled "Item Name", the duplicate name hidden
     _counter_receipt()
     frappe.db.commit()

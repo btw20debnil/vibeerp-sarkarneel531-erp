@@ -74,6 +74,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_stock_query.js",
     "/assets/sarkarneel531_erp/js/vibe_enter_key.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
+    "/assets/sarkarneel531_erp/js/vibe_name_once.js",
 )
 app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_no_tax.css")
 try:
@@ -95,6 +96,7 @@ for _dt, _ev, _fn in [
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
     ("Sales Invoice", "before_save", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
     ("POS Invoice", "before_save", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
+    ("Item", "before_validate", "sarkarneel531_erp.vibe_parts.name_once.fill_item_name"),
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
