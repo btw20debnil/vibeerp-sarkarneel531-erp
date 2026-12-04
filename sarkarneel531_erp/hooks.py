@@ -97,6 +97,7 @@ for _dt, _ev, _fn in [
     ("Sales Invoice", "before_save", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
     ("POS Invoice", "before_save", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
     ("Item", "before_validate", "sarkarneel531_erp.vibe_parts.name_once.fill_item_name"),
+    ("Item", "before_insert", "sarkarneel531_erp.vibe_parts.name_once.fill_item_name"),
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
