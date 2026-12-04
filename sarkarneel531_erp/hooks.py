@@ -352,7 +352,20 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
 )
 app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_no_tax.css")
+try:
+    permission_query_conditions
+except NameError:
+    permission_query_conditions = {}
+try:
+    has_permission
+except NameError:
+    has_permission = {}
+permission_query_conditions = dict(permission_query_conditions or {})
+permission_query_conditions["Item Price"] = "sarkarneel531_erp.vibe_parts.cost_guard.item_price_conditions"
+has_permission = dict(has_permission or {})
+has_permission["Item Price"] = "sarkarneel531_erp.vibe_parts.cost_guard.item_price_has_permission"
 for _dt, _ev, _fn in [
+    ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
     ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
 ]:

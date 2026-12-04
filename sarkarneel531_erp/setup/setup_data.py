@@ -69,13 +69,14 @@ RECORDS: list[dict] = [
 
 # Role profiles: name -> roles (roles that do not exist on the site are skipped)
 ROLE_PROFILES = {
+    # no System Manager: the owner runs the business, not the system
     "Owner / General Manager": [
-        "System Manager", "Accounts Manager", "Accounts User", "Sales Manager", "Purchase Manager",
-        "Stock Manager", "Item Manager", "Report Manager", "Business Owner",
+        "Business Owner", "Accounts Manager", "Accounts User", "Sales Manager", "Purchase Manager",
+        "Stock Manager", "Item Manager", "Report Manager",
     ],
-    "Sales and Purchase Executive": [
-        "Sales and Purchase Executive", "Purchase User", "Stock User", "Sales User",
-    ],
+    # no Accounts User / Accounts Manager: no Payment Entry, Journal Entry, GL, P&L, Balance Sheet
+    "Sales and Purchase Executive": ["Sales and Purchase Executive", "Purchase User", "Stock User"],
+    # Cashier gets only what _permissions() grants it (Sales User would open Item costs and reports)
     "Cashier": ["Cashier"],
 }
 
@@ -83,6 +84,10 @@ ROLE_PROFILES = {
 COST_VIEW_ROLES = ["Business Owner", "System Manager", "Stock Manager", "Accounts Manager", "Accounts User", "Purchase Manager"]
 COST_FIELDS = {
     "Item": ["valuation_rate", "last_purchase_rate"],
+    "Bin": ["valuation_rate", "stock_value"],
+    "Stock Ledger Entry": ["incoming_rate", "valuation_rate", "stock_value", "stock_value_difference"],
+    "Delivery Note Item": ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"],
+    "Customer": ["credit_limits"],
     "Sales Invoice Item": ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"],
     "POS Invoice Item": ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"],
 }
@@ -261,6 +266,10 @@ def _role_profiles():
     for name, roles in ROLE_PROFILES.items():
         roles = [r for r in roles if frappe.db.exists("Role", r)]
         if frappe.db.exists("Role Profile", name):
+            prof = frappe.get_doc("Role Profile", name)
+            if {r.role for r in prof.roles} != set(roles):
+                prof.set("roles", [{"role": r} for r in roles])
+                prof.save(ignore_permissions=True)
             continue
         frappe.get_doc({"doctype": "Role Profile", "role_profile": name, "roles": [{"role": r} for r in roles]}).insert(
             ignore_permissions=True
@@ -287,18 +296,67 @@ def _perm(doctype, role, permlevel=0, **flags):
 
 def _permissions():
     # cost fields: permlevel 1 read for the people who may see costs
-    for dt in ("Item", "Sales Invoice", "POS Invoice"):
+    for dt in ("Item", "Sales Invoice", "POS Invoice", "Bin", "Stock Ledger Entry", "Delivery Note", "Customer"):
         for role in COST_VIEW_ROLES:
             _perm(dt, role, 1, read=1)
-    for role in ("Stock Manager", "System Manager"):
-        _perm("Item", role, 1, read=1, write=1)
-    # Cashier: sell and close, never cancel or amend
+    for dt, roles in (("Item", ("Stock Manager", "System Manager", "Business Owner")), ("Customer", COST_VIEW_ROLES)):
+        for role in roles:
+            _perm(dt, role, 1, read=1, write=1)
+    # Cashier: sell and close, never cancel or amend or delete
     for dt in ("Sales Invoice", "POS Invoice", "POS Opening Entry", "POS Closing Entry"):
-        _perm(dt, "Cashier", 0, read=1, write=1, create=1, submit=1, cancel=0, amend=0, delete=0)
-    _perm("Customer", "Cashier", 0, read=1, create=1, write=0)  # no editing of credit limits
+        _perm(dt, "Cashier", 0, read=1, write=1, create=1, submit=1, print=1, cancel=0, amend=0, delete=0)
+    # credit limits sit at permlevel 1, which the Cashier does not get
+    _perm("Customer", "Cashier", 0, read=1, create=1, write=0, delete=0)
+    # Cashier never gets stock ledger / valuation doctypes
+    for dt in ("Stock Ledger Entry", "Stock Reconciliation", "Stock Entry", "Payment Entry", "Journal Entry", "GL Entry"):
+        for name in frappe.get_all("Custom DocPerm", filters={"parent": dt, "role": "Cashier"}, pluck="name"):
+            frappe.delete_doc("Custom DocPerm", name, ignore_permissions=True, force=True)
+    for dt in ("Address", "Contact"):
+        _perm(dt, "Cashier", 0, read=1, create=1)
     for dt in ("Item", "Item Group", "Item Price", "Warehouse", "Mode of Payment", "POS Profile", "Price List",
-               "UOM", "Company", "Cost Center", "Customer Group", "Territory", "Bin", "Brand"):
-        _perm(dt, "Cashier", 0, read=1)
+               "UOM", "Company", "Cost Center", "Customer Group", "Territory", "Bin", "Brand", "Loyalty Program",
+               "POS Settings", "Batch", "Serial No"):
+        if frappe.db.exists("DocType", dt):
+            _perm(dt, "Cashier", 0, read=1, write=0, create=0, delete=0)
+    # Executive: buys and moves stock, no accounts
+    for dt in ("Purchase Order", "Purchase Receipt", "Purchase Invoice", "Stock Entry", "Item", "Supplier", "Warehouse",
+               "Supplier Quotation"):
+        _perm(dt, "Sales and Purchase Executive", 0, read=1, write=1, create=1, submit=1, print=1, cancel=0, delete=0)
+    _custom_roles()
+
+
+# pages and reports and who may open them in addition to the standard roles
+PAGE_ROLES = {"point-of-sale": ["Cashier", "Business Owner"]}
+REPORT_ROLES = {
+    r: ["Business Owner", "Accounts Manager", "Accounts User", "Stock Manager"]
+    for r in ("General Ledger", "Profit and Loss Statement", "Balance Sheet", "Stock Balance", "Stock Ledger", "Trial Balance", "Gross Profit")
+}
+
+
+def _custom_roles():
+    for field, mapping in (("page", PAGE_ROLES), ("report", REPORT_ROLES)):
+        for target, roles in mapping.items():
+            try:
+                if not frappe.db.exists("Page" if field == "page" else "Report", target):
+                    continue
+                name = frappe.db.get_value("Custom Role", {field: target})
+                doc = frappe.get_doc("Custom Role", name) if name else frappe.new_doc("Custom Role")
+                if not name:
+                    doc.set(field, target)
+                have = {r.role for r in doc.get("roles") or []}
+                # a Custom Role replaces the standard role list, so keep the original roles too
+                original = frappe.get_all(
+                    "Has Role", filters={"parent": target, "parenttype": "Page" if field == "page" else "Report"}, pluck="role"
+                )
+                add = [r for r in list(original) + list(roles) if r not in have and frappe.db.exists("Role", r)]
+                add = list(dict.fromkeys(add))
+                if name and not add:
+                    continue
+                for r in add:
+                    doc.append("roles", {"role": r})
+                doc.save(ignore_permissions=True)
+            except Exception:
+                frappe.log_error(title=f"vibe: custom role for {target} could not be set", message=frappe.get_traceback())
 
 
 def apply():

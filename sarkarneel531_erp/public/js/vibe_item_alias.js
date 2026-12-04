@@ -96,7 +96,10 @@
 		};
 
 		const posPick = (el, pick) => {
-			window.vibe_pos_alias[pick.code] = pick.name;
+			window.vibe_pos_alias[pick.code] = {
+				name: pick.name, at: Date.now(),
+				known: Object.values((window.locals && locals["POS Invoice Item"]) || {}).map((r) => r.name),
+			};
 			el.value = pick.code;
 			el.dispatchEvent(new Event("input", { bubbles: true }));
 			el.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: "e" }));
@@ -157,14 +160,28 @@
 		const posRows = () => Object.values((window.locals && locals["POS Invoice Item"]) || {}).filter((r) => r.item_code);
 		const syncPos = () => {
 			const rows = posRows();
-			if (!rows.length) { window.vibe_pos_alias = {}; window.vibe_pos_rows = {}; return; }
+			if (!rows.length) {
+				window.vibe_pos_rows = {};
+				for (const c of Object.keys(window.vibe_pos_alias)) if (Date.now() - window.vibe_pos_alias[c].at > 4000) delete window.vibe_pos_alias[c];
+				return;
+			}
 			const live = new Set(rows.map((r) => r.name));
 			for (const k of Object.keys(window.vibe_pos_rows)) if (!live.has(k)) delete window.vibe_pos_rows[k];
 			for (const code of Object.keys(window.vibe_pos_alias)) {
-				const same = rows.filter((r) => r.item_code === code);
-				if (!same.length) continue;
-				const target = same.find((r) => !window.vibe_pos_rows[r.name]) || same[same.length - 1];
-				window.vibe_pos_rows[target.name] = { item_code: code, name: window.vibe_pos_alias[code] };
+				const p = window.vibe_pos_alias[code];
+				if (Date.now() - p.at > 4000) {
+					// no new row appeared: ERPNext added the quantity to the row already in the cart
+					if (rows.some((r) => r.item_code === code && p.known.includes(r.name))) {
+						frappe.show_alert({ message: __("{0} is already in the cart; quantity was added to that line (name kept: {1}). Remove the line to bill it under another name.",
+							[code, (window.vibe_pos_rows[(rows.find((r) => r.item_code === code) || {}).name] || {}).name || __("actual name")]), indicator: "orange" }, 8);
+					}
+					delete window.vibe_pos_alias[code];
+					continue;
+				}
+				// only a row that appeared after the pick, and has no name yet, gets the chosen name
+				const target = rows.find((r) => r.item_code === code && !p.known.includes(r.name) && !window.vibe_pos_rows[r.name]);
+				if (!target) continue;
+				window.vibe_pos_rows[target.name] = { item_code: code, name: p.name };
 				delete window.vibe_pos_alias[code];
 			}
 			for (const row of rows) {
@@ -175,9 +192,30 @@
 		// Transport field custom_billed_map (JSON) on the POS Invoice doc; the server hook fills what is still empty.
 		const posMap = () => JSON.stringify(posRows().filter((r) => window.vibe_pos_rows[r.name]).map((r) => ({
 			item_code: r.item_code, idx: r.idx, name: window.vibe_pos_rows[r.name].name })));
+		// Show the chosen name under the item in the cart.
+		const showCart = () => {
+			const byName = {};
+			for (const r of posRows()) byName[r.name] = r;
+			document.querySelectorAll(".point-of-sale-app .cart-item-wrapper").forEach((w) => {
+				const row = byName[w.getAttribute("data-row-name")];
+				const name = row && row.custom_billed_as;
+				let tag = w.querySelector(".vibe-billed-as");
+				if (!name) { if (tag) tag.remove(); return; }
+				if (!tag) {
+					tag = document.createElement("div");
+					tag.className = "vibe-billed-as text-muted";
+					tag.style.cssText = "font-size:11px;";
+					const anchor = w.querySelector(".item-name") || w.firstElementChild;
+					if (anchor) anchor.insertAdjacentElement("afterend", tag);
+				}
+				const txt = `${__("Billed as")}: ${name}`;
+				if (tag.textContent !== txt) tag.textContent = txt;
+			});
+		};
 		const syncAll = () => {
 			if (!onPos()) return;
 			syncPos();
+			showCart();
 			const map = posMap();
 			for (const d of Object.values((window.locals && locals["POS Invoice"]) || {})) d.custom_billed_map = map;
 		};
