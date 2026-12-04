@@ -126,7 +126,7 @@
 			window.vibe_pos_force = { code: pick.code, at: Date.now() };
 			window.vibe_pos_alias[pick.code] = {
 				name: pick.name, at: Date.now(),
-				known: Object.values((window.locals && locals["POS Invoice Item"]) || {}).map((r) => r.name),
+				known: Object.values((window.locals && locals[posItemDt()]) || {}).map((r) => r.name),
 			};
 			el.value = pick.code;
 			el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -184,8 +184,19 @@
 		// Works on the row records themselves (locals), not on a particular frm object, so re-created rows are covered too.
 		// vibe_pos_alias: item_code -> name just picked, waiting for its cart row. vibe_pos_rows: row name -> {item_code, name}.
 		window.vibe_pos_rows = {};
+		// The doctype the counter really saves: Sales Invoice (is_pos) in v16, POS Invoice with the older flow.
+		const posDoctype = () => {
+			const d = window.cur_pos && cur_pos.frm && cur_pos.frm.doc && cur_pos.frm.doc.doctype;
+			if (d) return d;
+			const has = (dt) => Object.values((window.locals && locals[`${dt} Item`]) || {}).some((r) => r.item_code);
+			return has("POS Invoice") ? "POS Invoice" : "Sales Invoice";
+		};
+		const posItemDt = () => `${posDoctype()} Item`;
 		const onPos = () => /point-of-sale/.test(location.pathname + location.hash);
-		const posRows = () => Object.values((window.locals && locals["POS Invoice Item"]) || {}).filter((r) => r.item_code);
+		const posRows = () => Object.values((window.locals && locals[posItemDt()]) || {}).filter((r) => {
+			const cd = window.cur_pos && cur_pos.frm && cur_pos.frm.doc;
+			return r.item_code && (!cd || !r.parent || r.parent === cd.name);
+		});
 		const syncPos = () => {
 			const rows = posRows();
 			if (!rows.length) {
@@ -245,13 +256,17 @@
 			syncPos();
 			showCart();
 			const map = posMap();
-			for (const d of Object.values((window.locals && locals["POS Invoice"]) || {})) d.custom_billed_map = map;
+			const cur = window.cur_pos && cur_pos.frm && cur_pos.frm.doc;
+			if (cur && cur.doctype === posDoctype()) cur.custom_billed_map = map;
+			for (const d of Object.values((window.locals && locals[posDoctype()]) || {})) d.custom_billed_map = map;
 		};
 		setInterval(syncAll, 300);
 		window.vibe_pos_sync = syncAll;
 		// also on the POS Invoice form events, so the values are on the doc right before save
 		if (frappe.ui && frappe.ui.form && frappe.ui.form.on) {
-			frappe.ui.form.on("POS Invoice", { before_save: () => syncAll(), validate: () => syncAll() });
+			for (const dt of ["POS Invoice", "Sales Invoice"]) {
+				frappe.ui.form.on(dt, { before_save: () => syncAll(), validate: () => syncAll() });
+			}
 		}
 
 		// the list of this row's other names, offered in "Billed as"

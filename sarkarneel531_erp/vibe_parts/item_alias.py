@@ -174,7 +174,7 @@ def pos_billed_as_from_map(doc, method=None):
     (JSON list of {item_code, idx, name} written by the counter screen)."""
     import json
 
-    if not (doc.meta.has_field("custom_billed_map") and frappe.get_meta("POS Invoice Item").has_field("custom_billed_as")):
+    if not (doc.meta.has_field("custom_billed_map") and frappe.get_meta(f"{doc.doctype} Item").has_field("custom_billed_as")):
         return
     raw = doc.get("custom_billed_map")
     if not raw:

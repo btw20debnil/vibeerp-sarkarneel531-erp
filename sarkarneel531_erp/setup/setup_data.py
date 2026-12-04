@@ -245,6 +245,14 @@ BILLED_AS_FIELDS = {
     "Stock Entry Detail": [
         {"fieldname": "custom_billed_as", "label": "Billed as", "fieldtype": "Data", "insert_after": "item_code"},
     ],
+    "Sales Invoice Item": [
+        {"fieldname": "custom_billed_as", "label": "Billed as", "fieldtype": "Autocomplete", "insert_after": "item_code",
+         "in_list_view": 1, "columns": 2},
+    ],
+    "Sales Invoice": [
+        {"fieldname": "custom_billed_map", "label": "Billed as map", "fieldtype": "Small Text", "insert_after": "remarks",
+         "hidden": 1, "read_only": 1, "no_copy": 1, "print_hide": 1, "allow_on_submit": 0},
+    ],
     "POS Invoice": [
         {"fieldname": "custom_billed_map", "label": "Billed as map", "fieldtype": "Small Text", "insert_after": "remarks",
          "hidden": 1, "read_only": 1, "no_copy": 1, "print_hide": 1, "allow_on_submit": 0},

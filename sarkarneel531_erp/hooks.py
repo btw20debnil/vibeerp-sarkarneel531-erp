@@ -368,5 +368,8 @@ for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
     ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
+    ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
+    ("Sales Invoice", "before_save", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
+    ("POS Invoice", "before_save", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
