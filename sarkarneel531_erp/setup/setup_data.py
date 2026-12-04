@@ -88,6 +88,7 @@ COST_FIELDS = {
     "Stock Ledger Entry": ["incoming_rate", "valuation_rate", "stock_value", "stock_value_difference"],
     "Delivery Note Item": ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"],
     "Customer": ["credit_limits"],
+    "Stock Entry Detail": ["basic_rate", "valuation_rate"],
     "Sales Invoice Item": ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"],
     "POS Invoice Item": ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"],
 }
@@ -282,6 +283,8 @@ def _perm(doctype, role, permlevel=0, **flags):
 
     if not frappe.db.exists("Role", role):
         return
+    if not frappe.db.exists("DocType", doctype) or frappe.get_meta(doctype).istable:
+        return  # child tables (Item Default...) follow their parent's permission
     if permlevel > 0:
         # never create an orphan permlevel row: the role must already have level 0 access
         has0 = frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": role, "permlevel": 0}) or (
@@ -294,7 +297,27 @@ def _perm(doctype, role, permlevel=0, **flags):
         update_permission_property(doctype, role, permlevel, k, v)
 
 
+OWNER_FULL = dict(read=1, write=1, create=1, delete=1, report=1, export=1, print=1, email=1, share=1)
+# Cashier reads these (never writes): masters the counter, the credit invoice, the bill and the day closing look up.
+# Account is the chart only; ledgers (GL Entry, Payment Ledger Entry) are never granted and balances are guarded in
+# vibe_parts.cost_guard.
+CASHIER_READ = [
+    "Item", "Item Group", "Item Price", "Item Default", "Warehouse", "Mode of Payment", "POS Profile", "Price List",
+    "UOM", "Company", "Cost Center", "Customer Group", "Territory", "Bin", "Brand", "Loyalty Program", "POS Settings",
+    "Batch", "Serial No", "Account", "Currency", "Payment Terms Template", "Accounting Dimension", "Fiscal Year",
+    "Pricing Rule", "Sales Taxes and Charges Template", "Item Tax Template", "Terms and Conditions", "Sales Person",
+    "Letter Head", "Print Format", "Branch", "Project", "Currency Exchange", "Customer Credit Limit",
+]
+
+
 def _permissions():
+    # Business Owner runs prices and items: full access (before the permlevel 1 rows below, which need level 0)
+    for dt in ("Item Price", "Price List", "Item", "Pricing Rule"):
+        if frappe.db.exists("DocType", dt):
+            _perm(dt, "Business Owner", 0, **OWNER_FULL)
+    for dt in ("UOM", "Brand", "Item Group", "Currency", "Customer", "Supplier", "Batch", "Customer Group", "Warehouse"):
+        if frappe.db.exists("DocType", dt):
+            _perm(dt, "Business Owner", 0, read=1)
     # cost fields: permlevel 1 read for the people who may see costs
     for dt in ("Item", "Sales Invoice", "POS Invoice", "Bin", "Stock Ledger Entry", "Delivery Note", "Customer"):
         for role in COST_VIEW_ROLES:
@@ -313,15 +336,24 @@ def _permissions():
             frappe.delete_doc("Custom DocPerm", name, ignore_permissions=True, force=True)
     for dt in ("Address", "Contact"):
         _perm(dt, "Cashier", 0, read=1, create=1)
-    for dt in ("Item", "Item Group", "Item Price", "Warehouse", "Mode of Payment", "POS Profile", "Price List",
-               "UOM", "Company", "Cost Center", "Customer Group", "Territory", "Bin", "Brand", "Loyalty Program",
-               "POS Settings", "Batch", "Serial No"):
+    for dt in CASHIER_READ:
         if frappe.db.exists("DocType", dt):
             _perm(dt, "Cashier", 0, read=1, write=0, create=0, delete=0)
+    # day closing merges the POS invoices into a consolidated Sales Invoice as the closing user
+    if frappe.db.exists("DocType", "POS Invoice Merge Log"):
+        _perm("POS Invoice Merge Log", "Cashier", 0, read=1, write=1, create=1, submit=1, cancel=0, delete=0)
+    # ledgers stay refused
+    for dt in ("GL Entry", "Payment Ledger Entry", "Account Closing Balance"):
+        for name in frappe.get_all("Custom DocPerm", filters={"parent": dt, "role": "Cashier"}, pluck="name"):
+            frappe.delete_doc("Custom DocPerm", name, ignore_permissions=True, force=True)
     # Executive: buys and moves stock, no accounts
     for dt in ("Purchase Order", "Purchase Receipt", "Purchase Invoice", "Stock Entry", "Item", "Supplier", "Warehouse",
                "Supplier Quotation"):
         _perm(dt, "Sales and Purchase Executive", 0, read=1, write=1, create=1, submit=1, print=1, cancel=0, delete=0)
+    # Stock Entry rates (basic_rate / valuation_rate) are permlevel 1: cost roles and the executive who receives stock
+    # keep entering them; Cashier never has Stock Entry
+    for role in list(COST_VIEW_ROLES) + ["Sales and Purchase Executive"]:
+        _perm("Stock Entry", role, 1, read=1, write=1)
     _custom_roles()
 
 

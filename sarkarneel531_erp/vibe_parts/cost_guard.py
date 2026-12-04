@@ -1,5 +1,10 @@
 """Keeps buying prices away from people without a cost role (Cashier): Item Price rows of buying price lists
-are hidden from lists, reports, search and the direct API."""
+are hidden from lists, reports, search and the direct API.
+
+Cost fields (incoming_rate, valuation_rate, basic_rate, stock_value...) are protected by permlevel 1 (see
+setup_data.COST_FIELDS); documents, lists and report views then leave them out for users without a cost role.
+Request hooks (before_request / after_request) and overriding whitelisted methods are refused by the code guard
+as core changes, so pure-cost methods such as get_valuation_rate are not blocked here."""
 
 import frappe
 

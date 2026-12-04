@@ -110,12 +110,63 @@ def carry_billed_as(doc, method=None):
         return
     if not frappe.get_meta("POS Invoice Item").has_field("custom_billed_as"):
         return
-    for row in doc.get("items") or []:
-        if row.get("custom_billed_as") or not row.get("pos_invoice_item"):
+    from frappe.utils import flt
+
+    if not any(r.get("pos_invoice_item") for r in doc.get("items") or []):
+        return
+    batch_cache = {}
+
+    def batch_items(pos_invoice):
+        """All POS Invoice lines of the merge log that holds this POS Invoice."""
+        if pos_invoice not in batch_cache:
+            logs = frappe.get_all("POS Invoice Reference", filters={"pos_invoice": pos_invoice, "parenttype": "POS Invoice Merge Log"},
+                                  pluck="parent")
+            invoices = frappe.get_all("POS Invoice Reference", filters={"parent": ["in", logs], "parenttype": "POS Invoice Merge Log"},
+                                      pluck="pos_invoice") if logs else [pos_invoice]
+            lines = frappe.get_all("POS Invoice Item", filters={"parent": ["in", invoices]},
+                                   fields=["name", "parent", "idx", "item_code", "uom", "rate", "warehouse", "qty", "custom_billed_as"],
+                                   order_by="parent asc, idx asc")
+            batch_cache[pos_invoice] = lines
+            for ln in lines:
+                batch_cache[ln.parent] = lines
+        return batch_cache[pos_invoice]
+
+    new_rows = []
+    for row in list(doc.get("items") or []):
+        if not row.get("pos_invoice_item"):
             continue
-        name = frappe.db.get_value("POS Invoice Item", row.pos_invoice_item, "custom_billed_as")
-        if name:
-            row.custom_billed_as = name
+        src = frappe.db.get_value("POS Invoice Item", row.pos_invoice_item, ["parent", "custom_billed_as"], as_dict=True)
+        if not src:
+            continue
+        groups = {}
+        for ln in batch_items(src.parent):
+            if (ln.item_code == row.item_code and ln.uom == row.uom and flt(ln.rate) == flt(row.rate)
+                    and (not row.get("warehouse") or not ln.warehouse or ln.warehouse == row.warehouse)):
+                g = groups.setdefault(ln.custom_billed_as or "", {"qty": 0, "first": ln.name})
+                g["qty"] += flt(ln.qty)
+        if len(groups) > 1 and abs(sum(g["qty"] for g in groups.values()) - flt(row.qty)) < 0.0001:
+            # the standard merge added lines of different 'Billed as' together: split them again, one line per name
+            own = src.custom_billed_as or ""
+            keys = [own] + [k for k in groups if k != own] if own in groups else list(groups)
+            base = row.as_dict()
+            for k in keys[1:]:
+                new = {f: v for f, v in base.items() if f not in ("name", "idx", "creation", "modified", "owner", "modified_by")}
+                new.update({"qty": groups[k]["qty"], "custom_billed_as": k or None, "pos_invoice_item": groups[k]["first"],
+                            "stock_qty": groups[k]["qty"] * flt(row.get("conversion_factor") or 1)})
+                new_rows.append((row, new))
+            first = groups[keys[0]]
+            row.qty = first["qty"]
+            row.stock_qty = first["qty"] * flt(row.get("conversion_factor") or 1)
+            row.custom_billed_as = keys[0] or None
+        elif not row.get("custom_billed_as"):
+            name = (next(iter(groups)) if len(groups) == 1 else None) or src.custom_billed_as
+            if name:
+                row.custom_billed_as = name
+    for after, new in new_rows:
+        doc.append("items", new)
+    if new_rows:
+        for i, r in enumerate(doc.items, 1):
+            r.idx = i
 
 
 def pos_billed_as_from_map(doc, method=None):

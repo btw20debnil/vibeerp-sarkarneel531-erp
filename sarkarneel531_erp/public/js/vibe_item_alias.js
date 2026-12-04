@@ -95,7 +95,35 @@
 			}
 		};
 
+		// Counter: an alias pick is always a NEW cart line; a plain click never adds to a line that carries a name.
+		// Patches the running counter instance (window.cur_pos) only.
+		const patchPos = () => {
+			const pos = window.cur_pos;
+			if (!pos || pos.vibe_patched || typeof pos.get_item_from_frm !== "function") return false;
+			pos.vibe_patched = true;
+			const orig = pos.get_item_from_frm.bind(pos);
+			pos.get_item_from_frm = (args) => {
+				args = args || {};
+				if (args.name) return orig(args);
+				const f = window.vibe_pos_force;
+				if (f && f.code === args.item_code && Date.now() - f.at < 6000) {
+					window.vibe_pos_force = null;
+					return {};
+				}
+				const found = orig(args);
+				if (found && found.custom_billed_as) {
+					const plain = (pos.frm.doc.items || []).find((i) => i.item_code === args.item_code && !i.custom_billed_as &&
+						i.uom === args.uom && (args.batch_no == null || args.batch_no === "null" || i.batch_no === args.batch_no));
+					return plain || {};
+				}
+				return found;
+			};
+			return true;
+		};
+		setInterval(() => { if (onPos()) patchPos(); }, 500);
+
 		const posPick = (el, pick) => {
+			window.vibe_pos_force = { code: pick.code, at: Date.now() };
 			window.vibe_pos_alias[pick.code] = {
 				name: pick.name, at: Date.now(),
 				known: Object.values((window.locals && locals["POS Invoice Item"]) || {}).map((r) => r.name),
@@ -238,6 +266,8 @@
 	}
 
 	const picked = async (frm, cdt, cdn) => {
+		// the counter screen keeps its own names (see the POS patch above); this must not clear them
+		if (/point-of-sale/.test(location.pathname + location.hash)) return;
 		const row = locals[cdt][cdn];
 		const choice = window.vibe_alias_choice;
 		if (choice && choice.dname === cdn && choice.code === row.item_code) {
