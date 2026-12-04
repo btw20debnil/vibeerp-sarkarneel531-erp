@@ -284,3 +284,40 @@ app_license = "mit"
 # Added by Viberp: setup that every site with this app gets.
 after_install = "sarkarneel531_erp.setup.install.after_migrate"
 after_migrate = "sarkarneel531_erp.setup.install.after_migrate"
+
+
+# --- Viberp ready-made parts (installed by code; edit the parts, not this section) ---
+def _vp_list(v):
+    return [v] if isinstance(v, str) else list(v or [])
+
+
+def _vp_add(have, *more):
+    out = _vp_list(have)
+    return out + [m for m in more if m not in out]
+
+
+try:
+    after_install
+except NameError:
+    after_install = []
+try:
+    after_migrate
+except NameError:
+    after_migrate = []
+try:
+    doc_events
+except NameError:
+    doc_events = {}
+try:
+    doctype_js
+except NameError:
+    doctype_js = {}
+after_install = _vp_add(after_install, *['sarkarneel531_erp.vibe_parts.item_alias.setup', 'sarkarneel531_erp.vibe_parts.walk_in.setup'])
+after_migrate = _vp_add(after_migrate, *['sarkarneel531_erp.vibe_parts.item_alias.setup', 'sarkarneel531_erp.vibe_parts.walk_in.setup'])
+doc_events = {k: dict(v) for k, v in (doc_events or {}).items()}
+for _dt, _ev, _fn in [('Item', 'validate', 'sarkarneel531_erp.vibe_parts.item_alias.fill'), ('POS Profile', 'validate', 'sarkarneel531_erp.vibe_parts.walk_in.on_profile'), ('POS Invoice', 'before_validate', 'sarkarneel531_erp.vibe_parts.walk_in.on_invoice'), ('Sales Invoice', 'before_validate', 'sarkarneel531_erp.vibe_parts.walk_in.on_invoice')]:
+    doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
+doctype_js = dict(doctype_js or {})
+for _dt, _path in [('Quotation', 'public/js/vibe_item_alias.js'), ('Sales Order', 'public/js/vibe_item_alias.js'), ('Delivery Note', 'public/js/vibe_item_alias.js'), ('Sales Invoice', 'public/js/vibe_item_alias.js'), ('POS Invoice', 'public/js/vibe_item_alias.js'), ('Purchase Order', 'public/js/vibe_item_alias.js'), ('Purchase Receipt', 'public/js/vibe_item_alias.js'), ('Purchase Invoice', 'public/js/vibe_item_alias.js'), ('Quotation', 'public/js/vibe_stock_query.js'), ('Sales Order', 'public/js/vibe_stock_query.js'), ('Delivery Note', 'public/js/vibe_stock_query.js'), ('Sales Invoice', 'public/js/vibe_stock_query.js'), ('POS Invoice', 'public/js/vibe_stock_query.js'), ('Purchase Order', 'public/js/vibe_stock_query.js'), ('Purchase Receipt', 'public/js/vibe_stock_query.js'), ('Purchase Invoice', 'public/js/vibe_stock_query.js'), ('Stock Entry', 'public/js/vibe_stock_query.js'), ('Material Request', 'public/js/vibe_stock_query.js'), ('Payment Entry', 'public/js/vibe_stock_query.js'), ('Journal Entry', 'public/js/vibe_stock_query.js')]:
+    doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
+# --- end of Viberp ready-made parts ---
