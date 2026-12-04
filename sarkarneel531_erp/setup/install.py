@@ -40,4 +40,7 @@ def after_migrate():
     from . import setup_data
 
     setup_data.apply()
+    from sarkarneel531_erp.vibe_parts import cost_level
+
+    cost_level.apply()  # after setup_data: its permlevel 1 setters on invoice lines are replaced by level 7
     frappe.db.commit()

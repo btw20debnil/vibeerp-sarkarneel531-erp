@@ -1,8 +1,9 @@
 """Keeps buying prices away from people without a cost role (Cashier): Item Price rows of buying price lists
 are hidden from lists, reports, search and the direct API.
 
-Cost fields (incoming_rate, valuation_rate, basic_rate, stock_value...) are protected by permlevel 1 (see
-setup_data.COST_FIELDS); documents, lists and report views then leave them out for users without a cost role.
+Cost fields (incoming_rate, valuation_rate, basic_rate, stock_value...) are protected by permlevel 1 (Item, Bin,
+Stock Ledger Entry) or by the private permlevel 7 on invoice lines (see cost_level.py); documents, lists and report
+views then leave them out for users without a cost role.
 Request hooks (before_request / after_request) and overriding whitelisted methods are refused by the code guard
 as core changes, so pure-cost methods such as get_valuation_rate are not blocked here."""
 
@@ -49,10 +50,11 @@ def item_price_conditions(user=None):
 
 
 def item_price_has_permission(doc, ptype=None, user=None):
+    """True when allowed, False for a buying price the user may not see (this Frappe treats None as refused)."""
     if sees_costs(user):
-        return None
+        return True
     if doc.get("buying") or doc.get("price_list") == "Standard Buying":
         return False
     if doc.get("price_list") and frappe.db.get_value("Price List", doc.get("price_list"), "buying"):
         return False
-    return None
+    return True
