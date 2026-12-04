@@ -15,9 +15,6 @@ CUSTOM_FIELDS: dict[str, list[dict]] = {
     ]
 }
 
-# [("Sales Order", "delivery_date", "reqd", "1", "Check")]
-# Static ones; tax hiding, journal entry hiding, permlevel and column setters are built from
-# the live form in setup_data.property_setters() so fields that do not exist are skipped.
 PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Sales Invoice", "remarks", "allow_on_submit", "1", "Check"),
     ("POS Invoice", "remarks", "allow_on_submit", "1", "Check"),
@@ -26,12 +23,22 @@ PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Journal Entry", "user_remark", "label", "Narration", "Data"),
 ]
 
+RECEIPT = "Receipt 80mm"
+
 
 def _apply_setters(setters):
     for doctype, field, prop, value, prop_type in setters:
         if field and not frappe.get_meta(doctype).has_field(field):
             continue
         make_property_setter(doctype, field, prop, value, prop_type, validate_fields_for_doctype=False)
+
+
+def _counter_receipt():
+    """The 80 mm receipt is the print format of the store counters (POS profiles); A4 invoices are untouched."""
+    if not frappe.db.exists("Print Format", RECEIPT):
+        return
+    for profile in frappe.get_all("POS Profile", filters={"print_format": ["is", "not set"]}, pluck="name"):
+        frappe.db.set_value("POS Profile", profile, "print_format", RECEIPT)
 
 
 def after_migrate():
@@ -43,4 +50,5 @@ def after_migrate():
     from sarkarneel531_erp.vibe_parts import cost_level
 
     cost_level.apply()  # after setup_data: its permlevel 1 setters on invoice lines are replaced by level 7
+    _counter_receipt()
     frappe.db.commit()

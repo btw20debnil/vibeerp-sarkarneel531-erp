@@ -1,0 +1,17 @@
+{
+ "doctype": "Print Format",
+ "name": "Receipt 80mm",
+ "doc_type": "Sales Invoice",
+ "module": "Sarkarneel531 Erp",
+ "standard": "Yes",
+ "custom_format": 1,
+ "print_format_type": "Jinja",
+ "disabled": 0,
+ "default_print_language": "en",
+ "margin_top": 2.0,
+ "margin_bottom": 2.0,
+ "margin_left": 2.0,
+ "margin_right": 2.0,
+ "page_number": "Hide",
+ "html": "<style>\n.rcpt { width: 80mm; max-width: 80mm; font-family: monospace; font-size: 12px; color: #000; }\n.rcpt table { width: 100%; border-collapse: collapse; }\n.rcpt th, .rcpt td { padding: 1px 2px; vertical-align: top; }\n.rcpt .r { text-align: right; }\n.rcpt .c { text-align: center; }\n.rcpt hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }\n@page { size: 80mm auto; margin: 2mm; }\n</style>\n<div class=\"rcpt\">\n  <div class=\"c\"><b>{{ doc.company }}</b></div>\n  <div class=\"c\">{{ doc.pos_profile or doc.cost_center or \"\" }}</div>\n  <hr>\n  <div>Bill: {{ doc.name }}</div>\n  <div>Date: {{ doc.get_formatted(\"posting_date\") }} {{ (doc.posting_time or \"\")|string }}</div>\n  <div>Customer: {{ doc.customer_name or doc.customer }}</div>\n  <hr>\n  <table>\n    <tr><th>Item</th><th class=\"r\">Qty</th><th class=\"r\">Rate</th><th class=\"r\">Amount</th></tr>\n    {% for row in doc.items %}\n    <tr>\n      <td>{{ row.custom_billed_as or row.item_name }}</td>\n      <td class=\"r\">{{ row.get_formatted(\"qty\", doc) }}</td>\n      <td class=\"r\">{{ row.get_formatted(\"rate\", doc) }}</td>\n      <td class=\"r\">{{ row.get_formatted(\"amount\", doc) }}</td>\n    </tr>\n    {% endfor %}\n  </table>\n  <hr>\n  <table>\n    <tr><td>Total Qty</td><td class=\"r\">{{ doc.total_qty }}</td></tr>\n    {% if doc.discount_amount %}<tr><td>Discount</td><td class=\"r\">{{ doc.get_formatted(\"discount_amount\") }}</td></tr>{% endif %}\n    <tr><td><b>Grand Total</b></td><td class=\"r\"><b>{{ doc.get_formatted(\"grand_total\") }}</b></td></tr>\n    {% for p in doc.payments %}{% if p.amount %}\n    <tr><td>{{ p.mode_of_payment }}</td><td class=\"r\">{{ p.get_formatted(\"amount\", doc) }}</td></tr>\n    {% endif %}{% endfor %}\n    {% if doc.change_amount %}<tr><td>Change</td><td class=\"r\">{{ doc.get_formatted(\"change_amount\") }}</td></tr>{% endif %}\n    {% if doc.outstanding_amount %}<tr><td>Due (credit)</td><td class=\"r\">{{ doc.get_formatted(\"outstanding_amount\") }}</td></tr>{% endif %}\n  </table>\n  <hr>\n  <div class=\"c\">Thank you! Visit again</div>\n</div>\n"
+}
