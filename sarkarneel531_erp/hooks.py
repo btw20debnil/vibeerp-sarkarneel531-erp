@@ -279,3 +279,8 @@ app_license = "mit"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+
+# Added by Viberp: setup that every site with this app gets.
+after_install = "sarkarneel531_erp.setup.install.after_migrate"
+after_migrate = "sarkarneel531_erp.setup.install.after_migrate"
