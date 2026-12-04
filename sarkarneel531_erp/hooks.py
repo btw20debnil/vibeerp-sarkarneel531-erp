@@ -321,3 +321,18 @@ doctype_js = dict(doctype_js or {})
 for _dt, _path in [('Quotation', 'public/js/vibe_item_alias.js'), ('Sales Order', 'public/js/vibe_item_alias.js'), ('Delivery Note', 'public/js/vibe_item_alias.js'), ('Sales Invoice', 'public/js/vibe_item_alias.js'), ('POS Invoice', 'public/js/vibe_item_alias.js'), ('Purchase Order', 'public/js/vibe_item_alias.js'), ('Purchase Receipt', 'public/js/vibe_item_alias.js'), ('Purchase Invoice', 'public/js/vibe_item_alias.js'), ('Quotation', 'public/js/vibe_stock_query.js'), ('Sales Order', 'public/js/vibe_stock_query.js'), ('Delivery Note', 'public/js/vibe_stock_query.js'), ('Sales Invoice', 'public/js/vibe_stock_query.js'), ('POS Invoice', 'public/js/vibe_stock_query.js'), ('Purchase Order', 'public/js/vibe_stock_query.js'), ('Purchase Receipt', 'public/js/vibe_stock_query.js'), ('Purchase Invoice', 'public/js/vibe_stock_query.js'), ('Stock Entry', 'public/js/vibe_stock_query.js'), ('Material Request', 'public/js/vibe_stock_query.js'), ('Payment Entry', 'public/js/vibe_stock_query.js'), ('Journal Entry', 'public/js/vibe_stock_query.js')]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 # --- end of Viberp ready-made parts ---
+
+
+# --- RG Spare full change: POS closing, sales entry screen, enter key ---
+doc_events = {k: dict(v) for k, v in (doc_events or {}).items()}
+for _dt, _ev, _fn in [
+    ("POS Closing Entry", "validate", "sarkarneel531_erp.vibe_parts.pos_closing.validate"),
+    ("POS Closing Entry", "on_submit", "sarkarneel531_erp.vibe_parts.pos_closing.on_submit"),
+]:
+    doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
+doctype_js = dict(doctype_js or {})
+for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js")] + [
+    (_d, "public/js/vibe_enter_key.js")
+    for _d in ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note"]
+]:
+    doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)

@@ -6,18 +6,37 @@ import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-# {"Sales Order": [{"fieldname": "technician", "label": "Technician", "fieldtype": "Link",
-#                   "options": "Employee", "insert_after": "delivery_date", "reqd": 1}]}
-CUSTOM_FIELDS: dict[str, list[dict]] = {}
+CUSTOM_FIELDS: dict[str, list[dict]] = {
+    "POS Closing Entry": [
+        {"fieldname": "cash_count_section", "label": "Cash Count", "fieldtype": "Section Break", "insert_after": "payment_reconciliation"},
+        {"fieldname": "cash_denominations", "label": "Cash Denominations", "fieldtype": "Table", "options": "Cash Denomination Count", "insert_after": "cash_count_section"},
+        {"fieldname": "counted_cash_total", "label": "Counted cash total", "fieldtype": "Currency", "insert_after": "cash_denominations", "description": "Filled from the denominations if you list them, else type the counted cash"},
+        {"fieldname": "difference_vs_expected_cash", "label": "Difference vs expected cash", "fieldtype": "Currency", "read_only": 1, "insert_after": "counted_cash_total"},
+    ]
+}
 
 # [("Sales Order", "delivery_date", "reqd", "1", "Check")]
-PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = []
+# Static ones; tax hiding, journal entry hiding, permlevel and column setters are built from
+# the live form in setup_data.property_setters() so fields that do not exist are skipped.
+PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
+    ("Sales Invoice", "remarks", "allow_on_submit", "1", "Check"),
+    ("POS Invoice", "remarks", "allow_on_submit", "1", "Check"),
+    ("Sales Invoice Item", "item_code", "label", "Name of Item", "Data"),
+    ("Sales Invoice Item", "uom", "label", "per", "Data"),
+    ("Journal Entry", "user_remark", "label", "Narration", "Data"),
+]
+
+
+def _apply_setters(setters):
+    for doctype, field, prop, value, prop_type in setters:
+        if field and not frappe.get_meta(doctype).has_field(field):
+            continue
+        make_property_setter(doctype, field, prop, value, prop_type, validate_fields_for_doctype=False)
 
 
 def after_migrate():
     create_custom_fields(CUSTOM_FIELDS, update=True)
-    for doctype, field, prop, value, prop_type in PROPERTY_SETTERS:
-        make_property_setter(doctype, field, prop, value, prop_type, validate_fields_for_doctype=False)
+    _apply_setters(PROPERTY_SETTERS)
     from . import setup_data
 
     setup_data.apply()
