@@ -331,8 +331,29 @@ for _dt, _ev, _fn in [
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 doctype_js = dict(doctype_js or {})
-for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js")] + [
-    (_d, "public/js/vibe_enter_key.js")
-    for _d in ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note"]
-]:
+# vibe_enter_key.js and vibe_item_alias.js for Stock Entry etc. load once, through app_include_js below
+for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
+
+# --- Alias panel, Stock Query, no tax on screens ---
+try:
+    app_include_js
+except NameError:
+    app_include_js = []
+try:
+    app_include_css
+except NameError:
+    app_include_css = []
+app_include_js = _vp_add(
+    app_include_js,
+    "/assets/sarkarneel531_erp/js/vibe_item_alias.js",
+    "/assets/sarkarneel531_erp/js/vibe_stock_query.js",
+    "/assets/sarkarneel531_erp/js/vibe_enter_key.js",
+    "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
+)
+app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_no_tax.css")
+for _dt, _ev, _fn in [
+    ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
+    ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
+]:
+    doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)

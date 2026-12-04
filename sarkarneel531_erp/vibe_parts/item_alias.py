@@ -49,6 +49,104 @@ def setup():
     frappe.clear_cache(doctype="Item")
 
 
+NORM = re.compile(r"[^0-9A-Za-z\u0080-\uffff]+")
+
+
+def _norm(s):
+    return NORM.sub("", s or "").lower()
+
+
+def _user_warehouse():
+    wh = frappe.defaults.get_user_default("Warehouse")
+    if wh:
+        return wh
+    profile = frappe.db.get_value("POS Profile User", {"user": frappe.session.user, "parenttype": "POS Profile"}, "parent")
+    if profile:
+        return frappe.db.get_value("POS Profile", profile, "warehouse")
+    return None
+
+
+@frappe.whitelist()
+def search_item_aliases(txt: str = "", warehouse: str | None = None):
+    """Read-only: up to 20 items whose name, code or one of their other names matches the text typed (spaces and
+    special characters ignored). Matching names come first, flagged. Stock is in the user's store warehouse."""
+    if not (frappe.has_permission("Item", "read") or frappe.has_permission("Item", "select")):
+        frappe.throw(frappe._("You can't look at items."), frappe.PermissionError)
+    txt = (txt or "").strip()
+    q = _norm(txt)
+    if len(q) < 2:
+        return []
+    raw = txt.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = frappe.db.sql(
+        """select name, item_code, item_name, custom_aliases from `tabItem`
+        where disabled = 0 and (custom_alias_search like %(q)s or item_code like %(raw)s or item_name like %(raw)s)
+        order by (item_code like %(pre)s or item_name like %(pre)s) desc, item_name asc limit 20""",
+        {"q": f"%{q}%", "raw": f"%{raw}%", "pre": f"{raw}%"},
+        as_dict=True,
+    )
+    wh = warehouse or _user_warehouse()
+    stock = {}
+    if rows and wh:
+        for b in frappe.get_all("Bin", filters={"warehouse": wh, "item_code": ["in", [r.item_code for r in rows]]},
+                                fields=["item_code", "actual_qty"]):
+            stock[b.item_code] = b.actual_qty
+    out = []
+    for r in rows:
+        names = [a.strip() for a in re.split(r"[\n;]+", r.custom_aliases or "") if a.strip()]
+        aliases = [{"name": a, "match": 1 if q in _norm(a) else 0} for a in names]
+        aliases.sort(key=lambda a: -a["match"])
+        out.append({
+            "item_code": r.item_code, "item_name": r.item_name or r.item_code,
+            "name_match": 1 if (q in _norm(r.item_name) or q in _norm(r.item_code)) else 0,
+            "aliases": aliases, "stock": stock.get(r.item_code, 0) if wh else None, "warehouse": wh,
+        })
+    return out
+
+
+def carry_billed_as(doc, method=None):
+    """A Sales Invoice made from POS Invoices keeps the 'Billed as' name of each line."""
+    meta = frappe.get_meta("Sales Invoice Item")
+    if not (meta.has_field("custom_billed_as") and meta.has_field("pos_invoice_item")):
+        return
+    if not frappe.get_meta("POS Invoice Item").has_field("custom_billed_as"):
+        return
+    for row in doc.get("items") or []:
+        if row.get("custom_billed_as") or not row.get("pos_invoice_item"):
+            continue
+        name = frappe.db.get_value("POS Invoice Item", row.pos_invoice_item, "custom_billed_as")
+        if name:
+            row.custom_billed_as = name
+
+
+def pos_billed_as_from_map(doc, method=None):
+    """POS Invoice: fill an empty 'Billed as' on each line from the hidden transport field custom_billed_map
+    (JSON list of {item_code, idx, name} written by the counter screen)."""
+    import json
+
+    if not (doc.meta.has_field("custom_billed_map") and frappe.get_meta("POS Invoice Item").has_field("custom_billed_as")):
+        return
+    raw = doc.get("custom_billed_map")
+    if not raw:
+        return
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return
+    if not isinstance(data, list):
+        return
+    by_idx = {(d.get("item_code"), int(d.get("idx") or 0)): d.get("name") for d in data if isinstance(d, dict)}
+    by_code = {}
+    for d in data:
+        if isinstance(d, dict) and d.get("item_code") and d.get("name"):
+            by_code[d["item_code"]] = d["name"]
+    for row in doc.get("items") or []:
+        if row.get("custom_billed_as"):
+            continue
+        name = by_idx.get((row.item_code, row.idx)) or by_code.get(row.item_code)
+        if name:
+            row.custom_billed_as = str(name)[:140]
+
+
 def counter_search():
     """The Point of Sale screen searches only the fields listed in POS Settings."""
     if not frappe.db.exists("DocType", "POS Search Fields"):

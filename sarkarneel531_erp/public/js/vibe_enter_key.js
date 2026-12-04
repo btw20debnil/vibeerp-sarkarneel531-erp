@@ -1,41 +1,81 @@
-// Enter moves forward through fields; from Item to Quantity on item lines. Falls back to the
-// standard behaviour when there is no next field or a suggestion list is being used.
+// Enter flow on item lines: pick the suggestion first, then Item -> Quantity -> Rate -> next row's Item (adds a row on the last one).
 (() => {
 	if (window.vibe_enter_key) return;
 	window.vibe_enter_key = true;
-	const DOCTYPES = ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note"];
-
+	const DOCTYPES = ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note", "Stock Entry"];
 	const usable = (el) => el && !el.disabled && !el.readOnly && el.offsetParent !== null && el.type !== "checkbox" && el.type !== "hidden";
+	const go = (el) => setTimeout(() => { el.focus(); el.select && el.select(); }, 0);
+
+	const gridOf = (row) => {
+		const wrap = row.closest('.frappe-control[data-fieldtype="Table"]');
+		const fn = wrap && wrap.getAttribute("data-fieldname");
+		return fn && window.cur_frm && cur_frm.fields_dict[fn] && cur_frm.fields_dict[fn].grid;
+	};
+
+	const focusItem = (grid, name, tries = 0) => {
+		const el = document.querySelector(`.grid-row[data-name="${name}"] [data-fieldname="item_code"] input`);
+		if (usable(el)) return go(el);
+		const gr = grid.grid_rows_by_docname && grid.grid_rows_by_docname[name];
+		if (gr && tries === 1 && gr.activate) gr.activate();
+		if (tries < 10) setTimeout(() => focusItem(grid, name, tries + 1), 120);
+	};
+
+	const nextRow = (grid, rowEl) => {
+		const name = rowEl.getAttribute("data-name");
+		const rows = grid.grid_rows || [];
+		const i = rows.findIndex((r) => r.doc && r.doc.name === name);
+		if (i >= 0 && rows[i + 1]) {
+			const n = rows[i + 1].doc.name;
+			if (rows[i + 1].activate) rows[i + 1].activate();
+			return focusItem(grid, n);
+		}
+		grid.add_new_row(null, null, true);
+		setTimeout(() => {
+			const last = (grid.grid_rows || []).slice(-1)[0];
+			if (last && last.doc) focusItem(grid, last.doc.name);
+		}, 200);
+	};
 
 	document.addEventListener("keydown", (e) => {
 		if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.isComposing) return;
+		if (window.vibe_alias_panel_open) return;
 		const t = e.target;
 		if (!t || t.tagName !== "INPUT" || !window.cur_frm || !DOCTYPES.includes(cur_frm.doctype)) return;
-		if (!t.closest(".form-layout")) return;
-		if (t.type === "button" || t.type === "submit") return;
-		// a suggestion list that is open (visible items): let the standard behaviour pick
-		const ul = t.closest(".awesomplete")?.querySelector("ul");
-		if (ul && !ul.hasAttribute("hidden") && ul.offsetParent !== null && ul.querySelector("li")) return;
-
-		let next = null;
+		if (!t.closest(".form-layout") || t.type === "button" || t.type === "submit") return;
 		const cell = t.closest("[data-fieldname]");
 		const fieldname = cell && cell.getAttribute("data-fieldname");
 		const row = t.closest(".grid-row");
-		if (row && fieldname === "item_code") {
-			next = row.querySelector('[data-fieldname="qty"] input');
+
+		// an open suggestion list: choose the highlighted one, else the first, and do not move on yet
+		const ul = t.closest(".awesomplete")?.querySelector("ul");
+		if (ul && !ul.hasAttribute("hidden") && ul.offsetParent !== null && ul.querySelector("li")) {
+			const li = ul.querySelector('li[aria-selected="true"]') || ul.querySelector("li");
+			e.preventDefault();
+			e.stopPropagation();
+			e.stopImmediatePropagation();
+			li.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+			if (row && fieldname === "item_code") setTimeout(() => {
+				const q = row.querySelector('[data-fieldname="qty"] input');
+				if (usable(q)) go(q);
+			}, 500);
+			return;
 		}
-		if (!usable(next)) {
-			const scope = row || t.closest(".form-layout");
-			const all = Array.from(scope.querySelectorAll("input, select")).filter(usable);
-			const i = all.indexOf(t);
-			next = i >= 0 ? all[i + 1] : null;
+
+		if (!row) return;
+		const grid = gridOf(row);
+		let next = null;
+		if (fieldname === "item_code") next = row.querySelector('[data-fieldname="qty"] input');
+		else if (fieldname === "qty") next = row.querySelector('[data-fieldname="rate"] input, [data-fieldname="basic_rate"] input');
+		if (usable(next)) {
+			e.preventDefault();
+			e.stopPropagation();
+			return go(next);
 		}
-		if (!usable(next)) return;
-		e.preventDefault();
-		e.stopPropagation();
-		setTimeout(() => {
-			next.focus();
-			if (next.select) next.select();
-		}, 150);
+		if ((fieldname === "qty" || fieldname === "rate" || fieldname === "basic_rate") && grid) {
+			e.preventDefault();
+			e.stopPropagation();
+			t.dispatchEvent(new Event("change", { bubbles: true }));
+			setTimeout(() => nextRow(grid, row), 150);
+		}
 	}, true);
 })();

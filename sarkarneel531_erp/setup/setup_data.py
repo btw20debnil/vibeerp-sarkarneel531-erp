@@ -95,6 +95,7 @@ HIDEABLE_TYPES = {"Section Break", "Data", "Link", "Select", "Table", "Currency"
 TAX_RE = re.compile(
     r"(^|_)(tax|taxes|itc|tds|tcs|cess|igst|cgst|sgst|gst\w*|hsn\w*)(_|$)|other_charges|place_of_supply|reverse_charge"
 )
+KEEP_FIELDS = {"tax_id", "vehicle_no", "transporter"}  # not tax fields: never hidden by the pattern
 TAX_NAMES = ["shipping_rule", "other_charges_calculation", "taxes_and_charges", "tax_category"]
 
 JE_HIDE = [
@@ -126,6 +127,8 @@ def _hide(setters, doctype, meta, only_names=None):
             hit = df.fieldname in only_names
         else:
             hit = bool(TAX_RE.search(df.fieldname)) or df.fieldname in TAX_NAMES
+        if df.fieldname in KEEP_FIELDS and only_names is None:
+            continue
         if not hit or df.reqd or df.mandatory_depends_on:
             continue
         if only_names is None and df.fieldtype not in HIDEABLE_TYPES:
@@ -171,6 +174,87 @@ def property_setters():
     for n in ("total_qty", "total", "grand_total"):
         s.append(("Sales Invoice", n, "hidden", "0", "Check"))
     return s
+
+
+EXTRA_TAX_FIELDS = [
+    "taxes_and_charges", "taxes", "total_taxes_and_charges", "base_total_taxes_and_charges", "tax_category",
+    "taxes_section", "tax_breakup", "other_charges_calculation", "sec_tax_breakup", "gst_section", "gst_details_section",
+    "company_gstin", "billing_address_gstin", "customer_gstin", "supplier_gstin", "place_of_supply", "gst_category",
+    "is_reverse_charge", "is_export_with_gst", "ewaybill", "e_waybill_section", "einvoice_section", "irn", "ack_no",
+    "ack_date", "qrcode_image", "einvoice_status", "gst_vehicle_type", "gst_transporter_id",
+    "taxes_and_charges_added", "taxes_and_charges_deducted", "base_taxes_and_charges_added", "base_taxes_and_charges_deducted",
+    "item_tax_template", "item_tax_rate", "gst_treatment", "is_non_gst", "gst_hsn_code", "hsn_sac", "tax_withholding_category",
+    "apply_tds", "itc_classification", "ineligibility_reason", "tax_rate",
+]
+ITEM_TAX_FIELDS = ["gst_hsn_code", "item_tax_template", "taxes", "is_nil_exempt", "is_non_gst", "gst_treatment", "item_tax_rate", "hsn_sac"]
+
+
+def tax_extras():
+    """Hide every tax field and table (hidden, never mandatory, depends_on false so ERPNext's screen code cannot bring it
+    back) and keep it off print. Fields that do not exist are skipped."""
+    s: list[tuple] = []
+    targets = {}
+    for dt in TAX_DOCTYPES:
+        targets[dt] = EXTRA_TAX_FIELDS
+        child = f"{dt} Item"
+        if frappe.db.exists("DocType", child):
+            targets[child] = EXTRA_TAX_FIELDS
+    targets["Item"] = ITEM_TAX_FIELDS
+    targets["Stock Entry Detail"] = ["gst_hsn_code"]
+    for dt, names in targets.items():
+        meta = frappe.get_meta(dt)
+        for n in names:
+            df = meta.get_field(n)
+            if not df:
+                continue
+            if df.fieldtype in ("Section Break", "Column Break", "Tab Break"):
+                s.append((dt, n, "hidden", "1", "Check"))
+                continue
+            s.append((dt, n, "hidden", "1", "Check"))
+            s.append((dt, n, "print_hide", "1", "Check"))
+            s.append((dt, n, "reqd", "0", "Check"))
+            s.append((dt, n, "in_list_view", "0", "Check"))
+            s.append((dt, n, "in_standard_filter", "0", "Check"))
+            s.append((dt, n, "mandatory_depends_on", "", "Code"))
+            s.append((dt, n, "depends_on", "eval:false", "Data"))
+    return s
+
+
+def _no_hsn_check():
+    """India Compliance refuses documents whose items have no HSN code; this business charges no tax and the HSN field is
+    hidden, so only the HSN check is switched off. E-invoice and e-waybill settings are left alone."""
+    try:
+        if frappe.db.exists("DocType", "GST Settings") and frappe.get_meta("GST Settings").has_field("validate_hsn_code"):
+            if frappe.db.get_single_value("GST Settings", "validate_hsn_code"):
+                frappe.db.set_single_value("GST Settings", "validate_hsn_code", 0)
+    except Exception:
+        frappe.log_error(title="vibe no-tax: GST Settings validate_hsn_code could not be switched off", message=frappe.get_traceback())
+
+
+BILLED_AS_FIELDS = {
+    "POS Invoice Item": [
+        {"fieldname": "custom_billed_as", "label": "Billed as", "fieldtype": "Autocomplete", "insert_after": "item_code",
+         "in_list_view": 1, "columns": 2},
+    ],
+    "Stock Entry Detail": [
+        {"fieldname": "custom_billed_as", "label": "Billed as", "fieldtype": "Data", "insert_after": "item_code"},
+    ],
+    "POS Invoice": [
+        {"fieldname": "custom_billed_map", "label": "Billed as map", "fieldtype": "Small Text", "insert_after": "remarks",
+         "hidden": 1, "read_only": 1, "no_copy": 1, "print_hide": 1, "allow_on_submit": 0},
+    ],
+}
+
+
+def _billed_as_fields():
+    """Idempotent: create_custom_fields(update=True) creates a missing field and updates an existing one."""
+    from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+    try:
+        create_custom_fields(BILLED_AS_FIELDS, update=True)
+        frappe.clear_cache(doctype="POS Invoice Item")
+    except Exception:
+        frappe.log_error(title="vibe: custom_billed_as fields could not be created", message=frappe.get_traceback())
 
 
 def _role_profiles():
@@ -231,7 +315,10 @@ def apply():
         except frappe.DuplicateEntryError:
             frappe.db.rollback()  # already there under its own naming rule
     _role_profiles()
+    _billed_as_fields()
     from .install import _apply_setters
 
     _apply_setters(property_setters())
+    _apply_setters(tax_extras())
+    _no_hsn_check()
     _permissions()

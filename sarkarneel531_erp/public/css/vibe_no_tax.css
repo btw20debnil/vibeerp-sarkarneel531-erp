@@ -1,0 +1,14 @@
+/* No tax anywhere on screens (RG Spare). */
+[data-fieldname="taxes_and_charges"], [data-fieldname="taxes"], [data-fieldname="total_taxes_and_charges"],
+[data-fieldname="base_total_taxes_and_charges"], [data-fieldname="tax_category"], [data-fieldname="gst_hsn_code"],
+[data-fieldname="tax_breakup"], [data-fieldname="other_charges_calculation"], [data-fieldname="taxes_section"],
+[data-fieldname="gst_section"], [data-fieldname="tax_withholding_category"], [data-fieldname="ewaybill"],
+[data-fieldname="einvoice_section"], [data-fieldname="e_waybill_section"], [data-fieldname="billing_address_gstin"],
+[data-fieldname="company_gstin"], [data-fieldname="place_of_supply"], [data-fieldname="gst_category"],
+[data-fieldname="is_reverse_charge"], [data-fieldname="itc_classification"],
+.point-of-sale-app .taxes-container, .point-of-sale-app .tax-container, .point-of-sale-app .taxes-section,
+.point-of-sale-app .net-total-container + .taxes-container,
+.sidebar-item-container[item-name="Taxes"], .desk-sidebar [data-name="Taxes"], .workspace-sidebar-item[title="Taxes"],
+.shortcut-widget-box[data-widget-label="Taxes"], .widget.shortcut-widget-box[aria-label="Taxes"] {
+	display: none !important;
+}
