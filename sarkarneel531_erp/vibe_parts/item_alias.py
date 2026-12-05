@@ -1,22 +1,38 @@
 """Ready-made part: other names (alias) for items (Viberp). ERPNext's own item search finds an item by any of them, typed
-with or without spaces and special characters. Safe to run again."""
+with or without spaces and special characters. The alias panel also takes the words in any order, with words left out,
+and lists exact matches first. Safe to run again."""
 import re
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+from frappe.query_builder import Criterion
+from pypika.terms import Case
 
 SEARCH = "custom_alias_search"
 LINES = ["Quotation Item", "Sales Order Item", "Delivery Note Item", "Sales Invoice Item", "POS Invoice Item",
          "Purchase Order Item", "Purchase Receipt Item", "Purchase Invoice Item"]
-JOINERS = re.compile(r"[\s\-_./\\,()\[\]{}+&#*:;'\"|]+")
+# everything that is not a letter or a digit: the same rule for what is saved and for what is typed
+NORM = re.compile(r"[^0-9A-Za-z\u0080-￿]+")
+
+
+def _norm(s):
+    return NORM.sub("", s or "").lower()
+
+
+def _words(s):
+    return [w for w in NORM.split((s or "").lower()) if w]
+
+
+def _split_aliases(aliases):
+    return [a.strip() for a in re.split(r"[\n;]+", aliases or "") if a.strip()]
 
 
 def search_text(aliases, *names):
     """What the search reads: each other name as written, and every name again without spaces and special characters."""
-    given = [a.strip() for a in re.split(r"[\n;]+", aliases or "") if a.strip()]
+    given = _split_aliases(aliases)
     out, seen = [], set()
-    for word in given + [JOINERS.sub("", t) for t in given + [n for n in names if n]]:
+    for word in given + [NORM.sub("", t) for t in given + [n for n in names if n]]:
         if word and word.casefold() not in seen:
             seen.add(word.casefold())
             out.append(word)
@@ -43,17 +59,17 @@ def setup():
     if SEARCH not in have:
         make_property_setter("Item", None, "search_fields", ",".join(have + [SEARCH]), "Data", for_doctype=True, validate_fields_for_doctype=False)
     counter_search()
-    for item in frappe.get_all("Item", filters={SEARCH: ["is", "not set"]}, fields=["name", "item_name", "item_code", "custom_aliases"]):
-        frappe.db.set_value("Item", item.name, SEARCH, search_text(item.custom_aliases, item.item_name, item.item_code), update_modified=False)
+    refresh_search_text()
     frappe.db.commit()
     frappe.clear_cache(doctype="Item")
 
 
-NORM = re.compile(r"[^0-9A-Za-z\u0080-\uffff]+")
-
-
-def _norm(s):
-    return NORM.sub("", s or "").lower()
+def refresh_search_text():
+    """Bring the hidden search text of existing items up to the current rule. Only that hidden field is written."""
+    for item in frappe.get_all("Item", fields=["name", "item_name", "item_code", "custom_aliases", SEARCH]):
+        text = search_text(item.custom_aliases, item.item_name, item.item_code)
+        if text != (item.get(SEARCH) or ""):
+            frappe.db.set_value("Item", item.name, SEARCH, text, update_modified=False)
 
 
 def _user_warehouse():
@@ -66,24 +82,49 @@ def _user_warehouse():
     return None
 
 
+def _matching_items(q, words):
+    """Up to 20 enabled items that contain the typed text, or every typed word in any order. Exact names come first,
+    then names starting with the text, then names containing it, then the any-order matches."""
+    item = frappe.qb.DocType("Item")
+    text = item[SEARCH]
+    fields = (text, item.item_code, item.item_name)
+    contains = text.like(f"%{q}%")
+    all_words = Criterion.all([Criterion.any([f.like(f"%{w}%") for f in fields]) for w in words])
+    exact = Criterion.any([text.like(p) for p in (q, f"{q} | %", f"% | {q}", f"% | {q} | %")])
+    starts = Criterion.any([text.like(f"{q}%"), text.like(f"% | {q}%")])
+    rank = Case().when(exact, 0).when(starts, 1).when(contains, 2).else_(3)
+    return (
+        frappe.qb.from_(item)
+        .select(item.name, item.item_code, item.item_name, item.custom_aliases)
+        .where(item.disabled == 0)
+        .where(contains | all_words)
+        .orderby(rank)
+        .orderby(item.item_name)
+        .limit(20)
+    ).run(as_dict=True)
+
+
+def _score(name, q, words):
+    """How well one name fits what was typed: 3 exact, 2 contains it, 1 has every word, 0 not."""
+    n = _norm(name)
+    if n == q:
+        return 3
+    if q in n:
+        return 2
+    return 1 if all(w in n for w in words) else 0
+
+
 @frappe.whitelist()
 def search_item_aliases(txt: str = "", warehouse: str | None = None):
-    """Read-only: up to 20 items whose name, code or one of their other names matches the text typed (spaces and
-    special characters ignored). Matching names come first, flagged. Stock is in the user's store warehouse."""
+    """Read-only: up to 20 items whose name, code or other names match the text typed (spaces and special characters
+    ignored, words in any order). Matching names are flagged, best first. Stock is in the user's store warehouse."""
     if not (frappe.has_permission("Item", "read") or frappe.has_permission("Item", "select")):
         frappe.throw(frappe._("You can't look at items."), frappe.PermissionError)
-    txt = (txt or "").strip()
-    q = _norm(txt)
+    words = _words(txt)[:10]
+    q = "".join(words)
     if len(q) < 2:
         return []
-    raw = txt.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    rows = frappe.db.sql(
-        """select name, item_code, item_name, custom_aliases from `tabItem`
-        where disabled = 0 and (custom_alias_search like %(q)s or item_code like %(raw)s or item_name like %(raw)s)
-        order by (item_code like %(pre)s or item_name like %(pre)s) desc, item_name asc limit 20""",
-        {"q": f"%{q}%", "raw": f"%{raw}%", "pre": f"{raw}%"},
-        as_dict=True,
-    )
+    rows = _matching_items(q, words)
     wh = warehouse or _user_warehouse()
     stock = {}
     if rows and wh:
@@ -92,12 +133,11 @@ def search_item_aliases(txt: str = "", warehouse: str | None = None):
             stock[b.item_code] = b.actual_qty
     out = []
     for r in rows:
-        names = [a.strip() for a in re.split(r"[\n;]+", r.custom_aliases or "") if a.strip()]
-        aliases = [{"name": a, "match": 1 if q in _norm(a) else 0} for a in names]
+        aliases = [{"name": a, "match": _score(a, q, words)} for a in _split_aliases(r.custom_aliases)]
         aliases.sort(key=lambda a: -a["match"])
         out.append({
             "item_code": r.item_code, "item_name": r.item_name or r.item_code,
-            "name_match": 1 if (q in _norm(r.item_name) or q in _norm(r.item_code)) else 0,
+            "name_match": max(_score(r.item_name, q, words), _score(r.item_code, q, words)),
             "aliases": aliases, "stock": stock.get(r.item_code, 0) if wh else None, "warehouse": wh,
         })
     return out
