@@ -1,7 +1,9 @@
-"""Ready-made part: other names (alias) for items (Viberp). Aliases are found and shown only in the alias side panel
-(and the counter's item search); ERPNext's own item dropdown lists the item by its code and name only, so it is not
-cluttered with the search text. The alias panel takes the words in any order, with words left out, ignores spaces and
-special characters, and lists exact matches first. Safe to run again."""
+"""Ready-made part: other names (alias) for items (Viberp). On the Item form the aliases are a table, one alias per row
+(Item Alias). The hidden text field custom_aliases is kept in step with the table (one per line) for the rest of the
+code, and a new item imported with only that text gets its rows made from it. Aliases are found and shown only in the
+alias side panel (and the counter's item search); ERPNext's own item dropdown lists the item by its code and name only.
+The alias panel takes the words in any order, with words left out, ignores spaces and special characters, and lists
+exact matches first. Safe to run again."""
 import re
 
 import frappe
@@ -11,6 +13,8 @@ from frappe.query_builder import Criterion
 from pypika.terms import Case
 
 SEARCH = "custom_alias_search"
+TABLE = "custom_alias_rows"
+ROW_DT = "Item Alias"
 LINES = ["Quotation Item", "Sales Order Item", "Delivery Note Item", "Sales Invoice Item", "POS Invoice Item",
          "Purchase Order Item", "Purchase Receipt Item", "Purchase Invoice Item"]
 # everything that is not a letter or a digit: the same rule for what is saved and for what is typed
@@ -29,6 +33,16 @@ def _split_aliases(aliases):
     return [a.strip() for a in re.split(r"[\n;]+", aliases or "") if a.strip()]
 
 
+def _unique(names):
+    out, seen = [], set()
+    for n in names:
+        n = (n or "").strip()
+        if n and n.casefold() not in seen:
+            seen.add(n.casefold())
+            out.append(n)
+    return out
+
+
 def search_text(aliases, *names):
     """What the search reads: each other name as written, and every name again without spaces and special characters."""
     given = _split_aliases(aliases)
@@ -41,13 +55,35 @@ def search_text(aliases, *names):
 
 
 def fill(doc, method=None):
-    doc.custom_alias_search = search_text(doc.get("custom_aliases"), doc.item_name, doc.item_code)
+    """Item validate: the alias rows are the source; blank and repeated rows are dropped, and the hidden text and
+    search names follow them. A new item that came with only the text (an import) gets its rows from the text."""
+    rows = doc.get(TABLE) or []
+    if not rows and doc.is_new() and doc.get("custom_aliases"):
+        for a in _unique(_split_aliases(doc.custom_aliases)):
+            doc.append(TABLE, {"alias_name": a})
+        rows = doc.get(TABLE)
+    names = _unique([r.alias_name for r in rows])
+    if len(names) != len(rows):
+        keep, seen = [], set()
+        for r in rows:
+            n = (r.alias_name or "").strip()
+            if n and n.casefold() not in seen:
+                seen.add(n.casefold())
+                r.alias_name = n
+                keep.append(r)
+        doc.set(TABLE, keep)
+        for i, r in enumerate(doc.get(TABLE), 1):
+            r.idx = i
+    doc.custom_aliases = "\n".join(names)
+    doc.custom_alias_search = search_text(doc.custom_aliases, doc.item_name, doc.item_code)
 
 
 def setup():
     fields = {"Item": [
-        {"fieldname": "custom_aliases", "label": "Other names (alias)", "fieldtype": "Small Text", "insert_after": "item_name",
-         "description": "One per line. Typing any of them in an item box shows this item in the side panel."},
+        {"fieldname": TABLE, "label": "Other names (alias)", "fieldtype": "Table", "options": ROW_DT, "insert_after": "item_name",
+         "description": "One alias per row. Typing any of them in an item box shows this item in the side panel."},
+        {"fieldname": "custom_aliases", "label": "Other names (text)", "fieldtype": "Small Text", "insert_after": TABLE,
+         "hidden": 1, "read_only": 1, "no_copy": 0, "print_hide": 1, "description": "Kept in step with the alias rows."},
         {"fieldname": SEARCH, "label": "Search names", "fieldtype": "Small Text", "insert_after": "custom_aliases", "hidden": 1,
          "read_only": 1, "no_copy": 1, "print_hide": 1},
     ]}
@@ -58,9 +94,24 @@ def setup():
     frappe.clear_cache(doctype="Item")
     link_search_without_aliases()
     counter_search()
+    rows_from_text()
     refresh_search_text()
     frappe.db.commit()
     frappe.clear_cache(doctype="Item")
+
+
+def rows_from_text():
+    """Items that still keep their aliases only as text (one per line) get one alias row per line. Only the alias rows
+    are written; items that already have rows are left alone."""
+    if not frappe.db.exists("DocType", ROW_DT):
+        return
+    have_rows = set(frappe.get_all(ROW_DT, filters={"parenttype": "Item", "parentfield": TABLE}, pluck="parent", distinct=True))
+    for item in frappe.get_all("Item", filters={"custom_aliases": ["is", "set"]}, fields=["name", "custom_aliases"]):
+        if item.name in have_rows:
+            continue
+        for i, a in enumerate(_unique(_split_aliases(item.custom_aliases)), 1):
+            frappe.get_doc({"doctype": ROW_DT, "parent": item.name, "parenttype": "Item", "parentfield": TABLE,
+                            "idx": i, "alias_name": a}).db_insert()
 
 
 def link_search_without_aliases():
