@@ -1,9 +1,14 @@
 // Stock Query (Viberp): a dialog with an item's quantity in each warehouse, searchable by name or alias. Dialog only.
+// Opened by the Stock Query button on every voucher with items, the floating button on the counter, or Alt+S (like Tally).
 (() => {
 	const esc = (s) => frappe.utils.escape_html(s == null ? "" : String(s));
+	const VOUCHERS = ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt",
+		"Purchase Invoice", "Stock Entry", "Material Request", "Payment Entry", "Journal Entry"];
+	const onPos = () => /point-of-sale/.test((window.location.pathname || "") + (window.location.hash || ""));
 
 	if (!window.vibe_stock_open) {
 		window.vibe_stock_open = (defaultItem) => {
+			if (window.vibe_stock_dialog && window.vibe_stock_dialog.display) return;
 			const d = new frappe.ui.Dialog({
 				title: __("Stock Query"),
 				fields: [
@@ -13,6 +18,10 @@
 					{ fieldname: "stock", fieldtype: "HTML" },
 				],
 			});
+			window.vibe_stock_dialog = d;
+			// back to the field the user was typing in, so nothing typed on the voucher is lost
+			const back = document.activeElement;
+			d.onhide = () => { window.vibe_stock_dialog = null; if (back && back.isConnected) setTimeout(() => back.focus(), 50); };
 			let timer = null;
 			const find = async () => {
 				const txt = d.get_value("txt") || "";
@@ -44,17 +53,16 @@
 
 		// floating button on the Point of Sale counter
 		setInterval(() => {
-			const onPos = (window.location.pathname || "").includes("point-of-sale");
 			let b = document.getElementById("vibe-pos-stock-btn");
-			if (onPos && !b) {
+			if (onPos() && !b) {
 				b = document.createElement("button");
 				b.id = "vibe-pos-stock-btn";
 				b.className = "btn btn-primary btn-sm";
 				b.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:1050;box-shadow:0 2px 6px rgba(0,0,0,.3);";
-				b.textContent = __("Stock Query");
+				b.textContent = __("Stock Query (Alt+S)");
 				b.addEventListener("click", () => window.vibe_stock_open());
 				document.body.appendChild(b);
-			} else if (!onPos && b) b.remove();
+			} else if (!onPos() && b) b.remove();
 		}, 800);
 	}
 
@@ -67,19 +75,36 @@
 		}, true);
 	}
 
+	// the item of the line the user is on (or the last line with an item)
+	const currentItem = (frm) => {
+		const rows = (frm && frm.doc && frm.doc.items) || [];
+		const row = rows.find((r) => r.name === window.vibe_stock_row) || [...rows].reverse().find((r) => r.item_code);
+		return row && row.item_code;
+	};
+
+	// Alt+S (like Tally): on a voucher form or the counter. e.code is used so it also works where Alt+S types a symbol.
+	if (!window.vibe_stock_key) {
+		window.vibe_stock_key = true;
+		document.addEventListener("keydown", (e) => {
+			if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.code !== "KeyS") return;
+			const frm = window.cur_frm;
+			const onVoucher = frm && VOUCHERS.includes(frm.doctype) && /\/(desk|app)\//.test(window.location.pathname) &&
+				frappe.get_route && frappe.get_route()[0] === "Form";
+			if (!onVoucher && !onPos()) return;
+			e.preventDefault();
+			e.stopPropagation();
+			window.vibe_stock_open(onVoucher ? currentItem(frm) : undefined);
+		}, true);
+	}
+
 	window.vibe_stock_forms = window.vibe_stock_forms || {};
 	if (frappe.ui && frappe.ui.form && frappe.ui.form.on) {
-		for (const dt of ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice",
-			"Stock Entry", "Material Request", "Payment Entry", "Journal Entry"]) {
+		for (const dt of VOUCHERS) {
 			if (window.vibe_stock_forms[dt]) continue;
 			window.vibe_stock_forms[dt] = true;
 			frappe.ui.form.on(dt, {
 				refresh: (frm) => {
-					frm.add_custom_button(__("Stock Query"), () => {
-						const rows = frm.doc.items || [];
-						const row = rows.find((r) => r.name === window.vibe_stock_row) || [...rows].reverse().find((r) => r.item_code);
-						window.vibe_stock_open(row && row.item_code);
-					});
+					frm.add_custom_button(__("Stock Query (Alt+S)"), () => window.vibe_stock_open(currentItem(frm)));
 				},
 			});
 		}

@@ -114,3 +114,11 @@ doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     doc_events["Sales Invoice"]["before_validate"],
     "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",
 )
+
+# --- Billed as is never empty: lines without a name get the item's own name (after the counter's names are set) ---
+for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
+            "Purchase Order", "Purchase Receipt", "Purchase Invoice"]:
+    doc_events.setdefault(_dt, {})["validate"] = _vp_add(
+        doc_events.get(_dt, {}).get("validate"),
+        "sarkarneel531_erp.vibe_parts.billed_as_default.fill",
+    )

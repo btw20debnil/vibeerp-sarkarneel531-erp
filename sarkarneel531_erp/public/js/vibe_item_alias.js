@@ -1,6 +1,7 @@
 // Alias side panel + "Billed as" (Viberp). Typing an item name or other name in an item box opens a panel on the right
 // with one card per item: its actual name and stock, and its aliases under it, each a selectable row. The part typed is
 // shown in bold blue; the best match is picked first. Aliases are shown only here, not in ERPNext's own dropdown.
+// "Billed as" is always filled: the name picked in the panel, else the alias that was typed, else the item's own name.
 (() => {
 	const norm = (s) => (s || "").toLowerCase().replace(/[\s\-_./\\,()\[\]{}+&#*:;'"|]+/g, "");
 	const names = (text) => (text || "").split(/[\n;]+/).map((s) => s.trim()).filter(Boolean);
@@ -345,10 +346,13 @@
 		}, true);
 	}
 
+	// Item picked on a line in any way (side panel, ERPNext's dropdown, typed and Enter, pasted): fill "Billed as" with
+	// the panel's choice, else the alias the typed text matches, else the item's own name. It is never left empty.
 	const picked = async (frm, cdt, cdn) => {
 		// the counter screen keeps its own names (see the POS patch above); this must not clear them
 		if (/point-of-sale/.test(location.pathname + location.hash)) return;
 		const row = locals[cdt][cdn];
+		if (!row) return;
 		const choice = window.vibe_alias_choice;
 		if (choice && choice.dname === cdn && choice.code === row.item_code) {
 			window.vibe_alias_choice = null;
@@ -358,9 +362,13 @@
 		}
 		const typed = norm(window.vibe_item_typed);
 		window.vibe_item_typed = "";
-		if (!row.item_code) return;
+		if (!row.item_code) {
+			if (row.custom_billed_as) frappe.model.set_value(cdt, cdn, "custom_billed_as", "");
+			return;
+		}
 		const hit = typed && !norm(row.item_code).includes(typed) ? (await aliasesOf(row.item_code)).find((a) => norm(a).includes(typed)) : "";
-		if ((hit || "") !== (row.custom_billed_as || "")) frappe.model.set_value(cdt, cdn, "custom_billed_as", hit || "");
+		const want = hit || row.item_name || row.item_code;
+		if (want !== (row.custom_billed_as || "")) frappe.model.set_value(cdt, cdn, "custom_billed_as", want);
 	};
 	window.vibe_alias_tables = window.vibe_alias_tables || {};
 	if (frappe.ui && frappe.ui.form && frappe.ui.form.on) {
