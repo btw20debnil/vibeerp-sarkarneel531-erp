@@ -1,6 +1,7 @@
 """The item code and item name are always the same here, so a user sees the name once. The item code box stays
 (it is what picks the item and what import uses) and is labelled "Item Name"; the duplicate name text is hidden.
-Nothing is renamed or removed in the database, existing records are not touched."""
+On a saved Item form, where ERPNext no longer shows the code box, the name is shown read-only at the top, above the
+alias table. Nothing is renamed or removed in the database, existing records are not touched."""
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
@@ -78,9 +79,16 @@ def apply():
             _set(dt, "item_code", "in_list_view", "0", "Check")
             _set(dt, "item_code", "in_standard_filter", "0", "Check")
             _set(dt, "item_code", "bold", "1", "Check")
-    # Item: the title is the item code box ("Item Name"), searches show the other names, not the name again
+    # Item form: a saved item no longer shows the code box, so show the name there, read-only, above the alias table.
+    # A new item shows only the code box ("Item Name"), so the name stays out of the way until it is saved.
+    _set("Item", "item_name", "hidden", "0", "Check")
+    _set("Item", "item_name", "read_only", "1", "Check")
+    _set("Item", "item_name", "bold", "1", "Check")
+    _set("Item", "item_name", "depends_on", "eval:!doc.__islocal", "Data")
+    # Item: the title is the item code box ("Item Name"); the dropdown shows the group, not the aliases
+    # (aliases are found by the alias side panel)
     make_property_setter("Item", None, "title_field", "item_code", "Data", for_doctype=True, validate_fields_for_doctype=False)
-    make_property_setter("Item", None, "search_fields", "item_group,customer_code,custom_alias_search", "Data",
+    make_property_setter("Item", None, "search_fields", "item_group,customer_code", "Data",
                          for_doctype=True, validate_fields_for_doctype=False)
     # A sheet with the column "Item Code" is read into the code box (the box is labelled "Item Name" now)
     create_custom_fields({"Item": [{
