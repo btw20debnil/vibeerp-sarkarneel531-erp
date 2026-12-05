@@ -8,6 +8,7 @@
 	const aliasesOf = async (code) => names((await frappe.db.get_value("Item", code, "custom_aliases")).message?.custom_aliases);
 	const esc = (s) => frappe.utils.escape_html(s == null ? "" : String(s));
 	const METHOD = "sarkarneel531_erp.vibe_parts.item_alias.search_item_aliases";
+	const onPosPage = () => /point-of-sale/.test(location.pathname + location.hash);
 
 	const STYLE = `
 #vibe-alias-panel{position:fixed;right:0;top:56px;bottom:0;width:360px;max-width:92vw;z-index:1090;display:flex;flex-direction:column;
@@ -258,7 +259,7 @@
 			return has("POS Invoice") ? "POS Invoice" : "Sales Invoice";
 		};
 		const posItemDt = () => `${posDoctype()} Item`;
-		const onPos = () => /point-of-sale/.test(location.pathname + location.hash);
+		const onPos = onPosPage;
 		const posRows = () => Object.values((window.locals && locals[posItemDt()]) || {}).filter((r) => {
 			const cd = window.cur_pos && cur_pos.frm && cur_pos.frm.doc;
 			return r.item_code && (!cd || !r.parent || r.parent === cd.name);
@@ -335,48 +336,86 @@
 			}
 		}
 
-		// the list of this row's other names, offered in "Billed as"
+		// the names offered in "Billed as": the item's own name first, then its other names. The own name is always in the
+		// list, so the box never throws away the item name as "not one of the options".
 		document.addEventListener("focusin", async (e) => {
 			const cell = e.target.closest?.('[data-fieldname="custom_billed_as"]');
 			const name = cell?.closest(".grid-row")?.getAttribute("data-name");
 			if (!name || !window.cur_frm?.fields_dict?.items) return;
 			const row = cur_frm.fields_dict.items.grid.grid_rows_by_docname[name];
 			const control = row?.on_grid_fields_dict?.custom_billed_as || row?.grid_form?.fields_dict?.custom_billed_as;
-			if (control?.set_data && row.doc.item_code) control.set_data(await aliasesOf(row.doc.item_code));
+			if (!control?.set_data || !row.doc.item_code) return;
+			const list = [row.doc.item_name || row.doc.item_code, ...(await aliasesOf(row.doc.item_code))];
+			if (row.doc.custom_billed_as) list.push(row.doc.custom_billed_as);
+			control.set_data([...new Set(list.filter(Boolean))]);
 		}, true);
 	}
 
 	// Item picked on a line in any way (side panel, ERPNext's dropdown, typed and Enter, pasted): fill "Billed as" with
 	// the panel's choice, else the alias the typed text matches, else the item's own name. It is never left empty.
+	// done[row] remembers the item a line was last named for, so a second trigger for the same pick changes nothing.
+	window.vibe_billed_done = window.vibe_billed_done || {};
+	const done = window.vibe_billed_done;
 	const picked = async (frm, cdt, cdn) => {
 		// the counter screen keeps its own names (see the POS patch above); this must not clear them
-		if (/point-of-sale/.test(location.pathname + location.hash)) return;
-		const row = locals[cdt][cdn];
+		if (onPosPage()) return;
+		const row = locals[cdt] && locals[cdt][cdn];
 		if (!row) return;
 		const choice = window.vibe_alias_choice;
 		if (choice && choice.dname === cdn && choice.code === row.item_code) {
 			window.vibe_alias_choice = null;
 			window.vibe_item_typed = "";
+			done[cdn] = row.item_code;
 			if ((row.custom_billed_as || "") !== choice.name) frappe.model.set_value(cdt, cdn, "custom_billed_as", choice.name);
 			return;
 		}
-		const typed = norm(window.vibe_item_typed);
-		window.vibe_item_typed = "";
 		if (!row.item_code) {
+			delete done[cdn];
 			if (row.custom_billed_as) frappe.model.set_value(cdt, cdn, "custom_billed_as", "");
 			return;
 		}
+		if (done[cdn] === row.item_code && row.custom_billed_as) return;
+		done[cdn] = row.item_code;
+		const typed = norm(window.vibe_item_typed);
+		window.vibe_item_typed = "";
 		const hit = typed && !norm(row.item_code).includes(typed) ? (await aliasesOf(row.item_code)).find((a) => norm(a).includes(typed)) : "";
 		const want = hit || row.item_name || row.item_code;
 		if (want !== (row.custom_billed_as || "")) frappe.model.set_value(cdt, cdn, "custom_billed_as", want);
 	};
+	// still empty after ERPNext filled in the item's details: put the item's own name
+	const fillEmpty = (cdt, cdn) => {
+		if (onPosPage()) return;
+		const row = locals[cdt] && locals[cdt][cdn];
+		if (row && row.item_code && !row.custom_billed_as) {
+			done[cdn] = row.item_code;
+			frappe.model.set_value(cdt, cdn, "custom_billed_as", row.item_name || row.item_code);
+		}
+	};
+	const docOf = (args) => args.find((a) => a && typeof a === "object" && a.doctype && a.name);
+
+	const PARENTS = ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice"];
 	window.vibe_alias_tables = window.vibe_alias_tables || {};
-	if (frappe.ui && frappe.ui.form && frappe.ui.form.on) {
-		for (const parent of ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice"]) {
-			const dt = `${parent} Item`;
-			if (window.vibe_alias_tables[dt]) continue;
-			window.vibe_alias_tables[dt] = true;
-			frappe.ui.form.on(dt, { item_code: picked });
+	window.vibe_alias_model = window.vibe_alias_model || {};
+	for (const parent of PARENTS) {
+		const dt = `${parent} Item`;
+		// the form trigger, added again whenever this form's handlers do not have it any more
+		const have = (frappe.ui?.form?.handlers?.[dt]?.item_code || []).some((f) => f && f.vibe_billed);
+		if (!have && frappe.ui?.form?.on) {
+			const h = (frm, cdt, cdn) => picked(frm, cdt, cdn);
+			h.vibe_billed = true;
+			frappe.ui.form.on(dt, { item_code: h });
+		}
+		// and a model trigger, which fires on every change of the value however it was made
+		if (!window.vibe_alias_model[dt] && frappe.model?.on) {
+			window.vibe_alias_model[dt] = true;
+			frappe.model.on(dt, "item_code", (...args) => {
+				const d = docOf(args);
+				if (d) setTimeout(() => picked(null, d.doctype, d.name), 0);
+			});
+			frappe.model.on(dt, "item_name", (...args) => {
+				const d = docOf(args);
+				if (d) setTimeout(() => fillEmpty(d.doctype, d.name), 50);
+			});
 		}
 	}
 })();
