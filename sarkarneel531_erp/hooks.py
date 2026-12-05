@@ -56,7 +56,7 @@ for _dt, _ev, _fn in [
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 doctype_js = dict(doctype_js or {})
 # vibe_enter_key.js and vibe_item_alias.js for Stock Entry etc. load once, through app_include_js below
-for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js")]:
+for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # --- Alias panel, Stock Query, no tax on screens ---
@@ -108,3 +108,9 @@ for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice",
         doc_events.get(_dt, {}).get("before_validate"),
         "sarkarneel531_erp.vibe_parts.store_cost_centre.set_store_cost_centre",
     )
+
+# --- Credit sale: stock leaves the user's store, profit counts there (sets the store, then its cost centre) ---
+doc_events["Sales Invoice"]["before_validate"] = _vp_add(
+    doc_events["Sales Invoice"]["before_validate"],
+    "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",
+)
