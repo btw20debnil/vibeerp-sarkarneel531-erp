@@ -1,6 +1,7 @@
-"""Ready-made part: other names (alias) for items (Viberp). ERPNext's own item search finds an item by any of them, typed
-with or without spaces and special characters. The alias panel also takes the words in any order, with words left out,
-and lists exact matches first. Safe to run again."""
+"""Ready-made part: other names (alias) for items (Viberp). Aliases are found and shown only in the alias side panel
+(and the counter's item search); ERPNext's own item dropdown lists the item by its code and name only, so it is not
+cluttered with the search text. The alias panel takes the words in any order, with words left out, ignores spaces and
+special characters, and lists exact matches first. Safe to run again."""
 import re
 
 import frappe
@@ -46,7 +47,7 @@ def fill(doc, method=None):
 def setup():
     fields = {"Item": [
         {"fieldname": "custom_aliases", "label": "Other names (alias)", "fieldtype": "Small Text", "insert_after": "item_name",
-         "description": "One per line. Typing any of them finds this item."},
+         "description": "One per line. Typing any of them in an item box shows this item in the side panel."},
         {"fieldname": SEARCH, "label": "Search names", "fieldtype": "Small Text", "insert_after": "custom_aliases", "hidden": 1,
          "read_only": 1, "no_copy": 1, "print_hide": 1},
     ]}
@@ -55,13 +56,20 @@ def setup():
                           "in_list_view": 1, "columns": 2}]
     create_custom_fields(fields, update=True)
     frappe.clear_cache(doctype="Item")
-    have = [f.strip() for f in (frappe.get_meta("Item").search_fields or "").split(",") if f.strip()]
-    if SEARCH not in have:
-        make_property_setter("Item", None, "search_fields", ",".join(have + [SEARCH]), "Data", for_doctype=True, validate_fields_for_doctype=False)
+    link_search_without_aliases()
     counter_search()
     refresh_search_text()
     frappe.db.commit()
     frappe.clear_cache(doctype="Item")
+
+
+def link_search_without_aliases():
+    """ERPNext's item dropdown shows every search field under each suggestion: keep the hidden alias text out of it.
+    Aliases are found by the side panel instead."""
+    have = [f.strip() for f in (frappe.get_meta("Item").search_fields or "").split(",") if f.strip()]
+    if SEARCH in have:
+        make_property_setter("Item", None, "search_fields", ",".join(f for f in have if f != SEARCH), "Data",
+                             for_doctype=True, validate_fields_for_doctype=False)
 
 
 def refresh_search_text():

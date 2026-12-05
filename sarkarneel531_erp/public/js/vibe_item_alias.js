@@ -1,11 +1,62 @@
 // Alias side panel + "Billed as" (Viberp). Typing an item name or other name in an item box opens a panel on the right
-// with the item's actual name and each alias as selectable rows. Falls back to ERPNext's own search if nothing matches.
+// with one card per item: its actual name and stock, and its aliases under it, each a selectable row. The part typed is
+// shown in bold blue; the best match is picked first. Aliases are shown only here, not in ERPNext's own dropdown.
 (() => {
 	const norm = (s) => (s || "").toLowerCase().replace(/[\s\-_./\\,()\[\]{}+&#*:;'"|]+/g, "");
 	const names = (text) => (text || "").split(/[\n;]+/).map((s) => s.trim()).filter(Boolean);
 	const aliasesOf = async (code) => names((await frappe.db.get_value("Item", code, "custom_aliases")).message?.custom_aliases);
 	const esc = (s) => frappe.utils.escape_html(s == null ? "" : String(s));
 	const METHOD = "sarkarneel531_erp.vibe_parts.item_alias.search_item_aliases";
+
+	const STYLE = `
+#vibe-alias-panel{position:fixed;right:0;top:56px;bottom:0;width:360px;max-width:92vw;z-index:1090;display:flex;flex-direction:column;
+ background:var(--card-bg,#fff);border-left:1px solid var(--border-color,#d1d8dd);box-shadow:-6px 0 18px rgba(0,0,0,.08);font-size:13px;}
+#vibe-alias-panel .va-top{padding:10px 12px;border-bottom:1px solid var(--border-color,#e2e6e9);color:var(--text-muted,#6c7680);font-size:12px;}
+#vibe-alias-panel .va-top b{color:var(--text-color,#1f272e);}
+#vibe-alias-panel .va-body{flex:1;overflow:auto;padding:8px;}
+#vibe-alias-panel .va-card{border:1px solid var(--border-color,#e2e6e9);border-radius:8px;margin-bottom:8px;overflow:hidden;}
+#vibe-alias-panel .va-row{display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;border-left:3px solid transparent;}
+#vibe-alias-panel .va-item{font-weight:600;background:var(--subtle-fg,#f7f8fa);}
+#vibe-alias-panel .va-alias{padding-left:24px;color:var(--text-color,#1f272e);}
+#vibe-alias-panel .va-alias.va-off{color:var(--text-muted,#8d99a6);}
+#vibe-alias-panel .va-row:hover{background:rgba(36,144,239,.06);}
+#vibe-alias-panel .va-row.va-active{background:rgba(36,144,239,.14);border-left-color:#2490ef;}
+#vibe-alias-panel .va-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#vibe-alias-panel .va-name mark{background:none;color:#1f6fc5;font-weight:700;padding:0;}
+#vibe-alias-panel .va-stock{font-size:11px;font-weight:500;padding:1px 8px;border-radius:10px;white-space:nowrap;background:#e4f5e9;color:#16794c;}
+#vibe-alias-panel .va-stock.va-zero{background:#fde8e8;color:#c0392b;}
+#vibe-alias-panel .va-foot{padding:6px 12px;border-top:1px solid var(--border-color,#e2e6e9);font-size:11px;color:var(--text-muted,#8d99a6);}
+#vibe-alias-panel kbd{font-size:10px;padding:0 4px;margin:0 1px;border:1px solid var(--border-color,#d1d8dd);border-radius:3px;
+ background:var(--control-bg,#f4f5f6);color:inherit;box-shadow:none;}
+`;
+	const ensureStyle = () => {
+		if (document.getElementById("vibe-alias-style")) return;
+		const st = document.createElement("style");
+		st.id = "vibe-alias-style";
+		st.textContent = STYLE;
+		document.head.appendChild(st);
+	};
+	// the typed words, shown in bold wherever they occur in a name
+	const typedWords = (txt) => (txt || "").toLowerCase().split(/[^0-9a-z\u0080-￿]+/).filter(Boolean);
+	const highlight = (name, words) => {
+		const s = String(name || "");
+		const low = s.toLowerCase();
+		const on = new Array(s.length).fill(false);
+		for (const w of words) {
+			let i = low.indexOf(w);
+			while (i !== -1) {
+				for (let j = i; j < i + w.length; j++) on[j] = true;
+				i = low.indexOf(w, i + 1);
+			}
+		}
+		let out = "", open = false;
+		for (let i = 0; i < s.length; i++) {
+			if (on[i] && !open) { out += "<mark>"; open = true; }
+			if (!on[i] && open) { out += "</mark>"; open = false; }
+			out += esc(s[i]);
+		}
+		return open ? out + "</mark>" : out;
+	};
 
 	if (!window.vibe_alias_listening) {
 		window.vibe_alias_listening = true;
@@ -23,36 +74,50 @@
 			panel = null; rows = []; active = 0;
 		};
 		const mark = () => {
-			rows.forEach((r, i) => { r.el.style.outline = i === active ? "2px solid #2490ef" : ""; });
+			rows.forEach((r, i) => r.el.classList.toggle("va-active", i === active));
 			rows[active]?.el.scrollIntoView({ block: "nearest" });
 		};
-		const render = (items) => {
+		const addRow = (card, it, r) => {
+			const el = document.createElement("div");
+			el.className = "va-row " + (r.actual ? "va-item" : "va-alias" + (r.match ? "" : " va-off"));
+			let html = `<span class="va-name" title="${esc(r.name)}">${highlight(r.name, r.words)}</span>`;
+			if (r.actual && it.stock != null) {
+				html += `<span class="va-stock${it.stock > 0 ? "" : " va-zero"}">${__("Stock")} ${format_number(it.stock)}</span>`;
+			}
+			el.innerHTML = html;
+			const idx = rows.length;
+			el.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); active = idx; choose(); });
+			card.appendChild(el);
+			rows.push({ el, code: it.item_code, name: r.name, match: r.match || 0 });
+		};
+		const render = (items, txt) => {
+			ensureStyle();
 			if (panel) panel.remove();
+			const words = typedWords(txt);
 			panel = document.createElement("div");
 			panel.id = "vibe-alias-panel";
-			panel.style.cssText = "position:fixed;right:0;top:56px;bottom:0;width:340px;max-width:90vw;overflow:auto;z-index:1090;background:#fff;" +
-				"border-left:1px solid #d1d8dd;box-shadow:-2px 0 8px rgba(0,0,0,.15);padding:6px;font-size:13px;";
+			const top = document.createElement("div");
+			top.className = "va-top";
+			top.innerHTML = `${items.length === 1 ? __("1 item") : __("{0} items", [items.length])} ${__("for")} <b>${esc(txt)}</b>`;
+			const body = document.createElement("div");
+			body.className = "va-body";
+			const foot = document.createElement("div");
+			foot.className = "va-foot";
+			foot.innerHTML = `<kbd>↑</kbd><kbd>↓</kbd> ${__("move")} &nbsp;·&nbsp; <kbd>Enter</kbd> ${__("pick")} &nbsp;·&nbsp; <kbd>Esc</kbd> ${__("close")}`;
+			panel.append(top, body, foot);
 			rows = [];
 			for (const it of items) {
-				const head = document.createElement("div");
-				head.style.cssText = "background:#f3f3f3;padding:4px 6px;margin-top:6px;font-weight:600;display:flex;justify-content:space-between;";
-				head.innerHTML = `<span>${esc(it.item_code)}</span>` + (it.stock != null ? `<span class="text-muted">${__("Stock")}: ${format_number(it.stock)}</span>` : "");
-				panel.appendChild(head);
-				const list = [{ name: it.item_name, actual: 1, match: it.name_match }, ...it.aliases.map((a) => ({ name: a.name, actual: 0, match: a.match }))];
-				list.sort((a, b) => (b.match - a.match) || (b.actual - a.actual));
-				for (const r of list) {
-					const el = document.createElement("div");
-					el.style.cssText = "padding:4px 6px 4px 14px;cursor:pointer;" + (r.match ? "background:#fff3b0;" : "");
-					el.innerHTML = esc(r.name) + (r.actual ? ` <span class="text-muted">(${__("actual name")})</span>` : "");
-					const idx = rows.length;
-					el.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); active = idx; choose(); });
-					panel.appendChild(el);
-					rows.push({ el, code: it.item_code, name: r.name });
-				}
+				const card = document.createElement("div");
+				card.className = "va-card";
+				addRow(card, it, { name: it.item_name, actual: 1, match: it.name_match, words });
+				const aliases = [...(it.aliases || [])].sort((a, b) => b.match - a.match);
+				for (const a of aliases) addRow(card, it, { name: a.name, actual: 0, match: a.match, words });
+				body.appendChild(card);
 			}
 			document.body.appendChild(panel);
 			window.vibe_alias_panel_open = true;
-			active = 0;
+			// the best match is picked first (the first one when several fit equally)
+			active = rows.reduce((best, r, i) => (r.match > rows[best].match ? i : best), 0);
 			mark();
 		};
 
@@ -151,7 +216,7 @@
 					const items = r.message || [];
 					if (!items.length) return close();
 					input = el;
-					render(items);
+					render(items, txt);
 				},
 				error: () => { if (mine === token) close(); },
 			});
