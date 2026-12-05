@@ -36,6 +36,18 @@
 		}, 200);
 	};
 
+	// The line Enter adds after the last one stays empty: drop empty lines on save. A line with anything typed on it is
+	// kept, and a document with only empty lines is left alone so the usual "item is required" message still shows.
+	const blank = (r) => !r.item_code && !r.item_name && !r.description && !r.barcode && !flt(r.rate) && !flt(r.amount);
+	const drop_blank_lines = (frm) => {
+		const rows = frm.doc.items || [];
+		const empty = rows.filter(blank);
+		if (!empty.length || empty.length === rows.length) return;
+		empty.forEach((r) => frappe.model.clear_doc(r.doctype, r.name));
+		frm.refresh_field("items");
+	};
+	DOCTYPES.forEach((doctype) => frappe.ui.form.on(doctype, { validate: drop_blank_lines }));
+
 	document.addEventListener("keydown", (e) => {
 		if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.altKey || e.isComposing) return;
 		if (window.vibe_alias_panel_open) return;
