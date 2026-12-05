@@ -45,9 +45,10 @@ def after_migrate():
     from . import setup_data
 
     setup_data.apply()
-    from sarkarneel531_erp.vibe_parts import cost_level, name_once
+    from sarkarneel531_erp.vibe_parts import cost_level, name_once, no_tax_leftovers
 
     cost_level.apply()  # after setup_data: its permlevel 1 setters on invoice lines are replaced by level 7
     name_once.apply()  # item code box labelled "Item Name", the duplicate name hidden
+    no_tax_leftovers.apply()
     _counter_receipt()
     frappe.db.commit()
