@@ -31,12 +31,17 @@ HEADERS = {
     "uom": {"units", "unit", "uom", "stock uom", "base unit", "base units"},
     "rate": {"selling rate", "rate", "price", "mrp", "standard rate", "standard selling rate"},
 }
-# Data Import column headers: "Label (fieldname)" for the item, "table.field" for the alias rows
-IMPORT_COLUMNS = ["Item Code (item_code)", "Item Name (item_name)", "Item Group (item_group)",
-                  "Default Unit of Measure (stock_uom)", "Maintain Stock (is_stock_item)",
-                  "Standard Selling Rate (standard_rate)", f"{TABLE}.alias_name"]
+# Item fields written to the Data Import sheet, in column order
+IMPORT_FIELDS = ["item_code", "item_name", "item_group", "stock_uom", "is_stock_item", "standard_rate"]
 SHOW = 25  # how many examples of each problem are listed back
 EVERY = 200  # progress is sent every this many items
+
+
+def _import_columns():
+    """Data Import headers as this ERP labels the fields today ("Label (fieldname)"), so a renamed label
+    (here Item Code is shown as "Item Name") still maps to the right field; alias rows as "table.field"."""
+    meta = frappe.get_meta("Item")
+    return [f"{meta.get_label(f)} ({f})" for f in IMPORT_FIELDS] + [f"{TABLE}.alias_name"]
 
 
 def _key(h):
@@ -188,7 +193,7 @@ def _start_data_import(new_items, file_url, out):
     unknown_groups, unknown_units = [], []
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(IMPORT_COLUMNS)
+    w.writerow(_import_columns())
     for name, data, aliases in new_items:
         group = groups.get(data["group"].casefold()) if data["group"] else default_group
         if not group:
