@@ -115,13 +115,14 @@ def start(file_url: str):
     wanted = read_sheet(file_url)
     if not wanted:
         frappe.throw(_("No item names were found in the sheet."))
+    # standard queue: it always has a worker here (the long queue may not, so uploads sat waiting)
     frappe.enqueue(
         "sarkarneel531_erp.vibe_parts.item_upload.run",
-        queue="long",
+        queue="default",
         timeout=7200,
         file_url=file_url,
         user=frappe.session.user,
-        job_id=f"vibe_item_upload::{file_url}",
+        job_id=f"vibe_item_upload_default::{file_url}",
         deduplicate=True,
     )
     return {"items_in_sheet": len(wanted)}
