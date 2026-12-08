@@ -122,3 +122,11 @@ for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS I
         doc_events.get(_dt, {}).get("validate"),
         "sarkarneel531_erp.vibe_parts.billed_as_default.fill",
     )
+
+# --- Upload items: button on the item list loads a Tally item sheet (new items through Data Import, aliases added) ---
+try:
+    doctype_list_js
+except NameError:
+    doctype_list_js = {}
+doctype_list_js = dict(doctype_list_js or {})
+doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_item_upload_list.js")
