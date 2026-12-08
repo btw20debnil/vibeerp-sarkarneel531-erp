@@ -123,10 +123,10 @@ for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS I
         "sarkarneel531_erp.vibe_parts.billed_as_default.fill",
     )
 
-# --- Upload items: button on the item list loads a Tally item sheet (new items through Data Import, aliases added) ---
+# --- Upload items / Delete items: buttons on the item list ---
 try:
     doctype_list_js
 except NameError:
     doctype_list_js = {}
 doctype_list_js = dict(doctype_list_js or {})
-doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_item_upload_list.js")
+doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_item_upload_list.js", "public/js/vibe_item_delete_list.js")
