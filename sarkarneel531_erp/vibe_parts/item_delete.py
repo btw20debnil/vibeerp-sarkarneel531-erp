@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 
 EVENT = "vibe_item_delete"
-EVERY = 200
+EVERY = 100
 SHOW = 25
 
 
@@ -35,9 +35,10 @@ def start(filters: str, confirm_count: int):
         frappe.throw(_("The list shows {0} items. Type exactly that number to confirm.").format(len(names)))
     if not names:
         frappe.throw(_("No items match the filters."))
+    # standard queue: it always has a worker (the long queue may not)
     frappe.enqueue(
         "sarkarneel531_erp.vibe_parts.item_delete.run",
-        queue="long",
+        queue="default",
         timeout=14400,
         names=names,
         user=frappe.session.user,
@@ -48,6 +49,7 @@ def start(filters: str, confirm_count: int):
 def run(names, user):
     frappe.set_user(user)
     out = {"stage": "done", "total": len(names), "deleted": 0, "prices_deleted": 0, "kept": []}
+    frappe.publish_realtime(EVENT, {"stage": "progress", "progress": 0, "total": len(names)}, user=user)
     try:
         for n, name in enumerate(names, 1):
             try:
