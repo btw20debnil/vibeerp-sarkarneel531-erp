@@ -1,14 +1,19 @@
 // RG Spare: "Upload items" on the Item list. Pick a Tally item sheet (CSV or Excel). Items already in the ERP get the
 // aliases they miss; new items go through ERPNext's own Data Import with their group, unit, rate and aliases.
-// A progress bar runs through both steps, then a summary shows what happened. Viberp.
+// A small sheet loads at once and its summary shows straight away. A big sheet runs in the background: the bar says
+// when it is still waiting to start, and after WAIT_MS without a start the screen says the background jobs are stopped
+// (a running worker picks a job up within seconds). If the job starts later anyway, the bar comes back by itself.
+// Viberp.
 (() => {
 	const settings = (frappe.listview_settings["Item"] = frappe.listview_settings["Item"] || {});
 	const before = settings.onload;
 	const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 	const fmt = (n) => format_number(n || 0, null, 0);
 	const TITLE = __("Uploading items");
+	const WAIT_MS = 30000;
 	let first = null; // result of the alias step, kept for the final summary
 	let watching = null; // Data Import being followed
+	let waiting = 0; // id of the big upload still waiting for its background job (0 = none)
 
 	const list = (items) => (items && items.length ? `<ul>${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
 
@@ -31,6 +36,7 @@
 		}
 		frappe.msgprint({ title: __("Items uploaded"), indicator: imp && imp.failed ? "orange" : "green", message: html, wide: true });
 		first = watching = null;
+		waiting = 0;
 		window.cur_list?.refresh?.();
 	};
 
@@ -52,7 +58,10 @@
 	};
 
 	const on_upload = (r) => {
-		if (r.stage === "aliases") {
+		waiting = 0; // the background job has started
+		if (r.stage === "started") {
+			frappe.show_progress(TITLE, 0, 1, __("Started: reading the sheet..."));
+		} else if (r.stage === "aliases") {
 			frappe.show_progress(TITLE, r.progress, r.total, __("Checking {0} of {1} items", [fmt(r.progress), fmt(r.total)]));
 		} else if (r.stage === "failed") {
 			frappe.hide_progress();
@@ -69,6 +78,24 @@
 	const on_import = (d) => {
 		if (!watching || d.data_import !== watching || !d.total) return;
 		frappe.show_progress(TITLE, d.current, d.total, __("Adding new items: {0} of {1}", [fmt(d.current), fmt(d.total)]));
+	};
+
+	const wait_for_job = (count) => {
+		const id = Date.now();
+		waiting = id;
+		frappe.show_progress(TITLE, 0, count, __("Waiting for the ERP to start the upload of {0} items...", [fmt(count)]));
+		setTimeout(() => {
+			if (waiting !== id) return;
+			frappe.hide_progress();
+			frappe.msgprint({
+				title: __("Upload is waiting"),
+				indicator: "orange",
+				message: __(
+					"The ERP's background jobs are not running, so the upload of {0} items hasn't started yet. Ask VibeERP to restart them: the upload is saved and starts by itself once they run. Don't upload the sheet again.",
+					[fmt(count)]
+				),
+			});
+		}, WAIT_MS);
 	};
 
 	if (!window.vibe_item_upload_bound) {
@@ -91,10 +118,16 @@
 						method: "sarkarneel531_erp.vibe_parts.item_upload.start",
 						args: { file_url: file.file_url },
 						freeze: true,
-						freeze_message: __("Reading the sheet..."),
+						freeze_message: __("Loading the items..."),
 						callback(r) {
-							if (!r.message) return;
-							frappe.show_progress(TITLE, 0, r.message.items_in_sheet, __("Starting {0} items...", [fmt(r.message.items_in_sheet)]));
+							const m = r.message;
+							if (!m) return;
+							if (m.done) {
+								first = m.result;
+								finish(m.import);
+							} else {
+								wait_for_job(m.items_in_sheet);
+							}
 						},
 					});
 				},

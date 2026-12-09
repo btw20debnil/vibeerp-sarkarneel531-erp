@@ -4,6 +4,8 @@
   their group, unit, selling rate and one alias per row; Data Import makes them, logs every row and shows failures.
 - Items that already exist keep everything they have and only get the aliases they are missing (the app's own
   Item Alias rows), so the same sheet can be uploaded again safely.
+- A sheet of up to INLINE_MAX items is loaded straight away, in the request itself, so it never waits for a
+  background worker. A bigger sheet runs as a background job; the screen says when it is still waiting to start.
 
 Columns are found by name, in any order; title rows above the header (as Tally prints them) are skipped:
 - item (required): Name, Item Name, Item Code, Name of Item, Stock Item, Item, Particulars
@@ -35,6 +37,7 @@ HEADERS = {
 IMPORT_FIELDS = ["item_code", "item_name", "item_group", "stock_uom", "is_stock_item", "standard_rate"]
 SHOW = 25  # how many examples of each problem are listed back
 EVERY = 200  # progress is sent every this many items
+INLINE_MAX = 250  # sheets up to this many items load at once, without a background job
 
 
 def _import_columns():
@@ -108,13 +111,18 @@ def read_sheet(file_url):
 
 @frappe.whitelist(methods=["POST"])
 def start(file_url: str):
-    """Check the sheet, then load it in the background. Progress and the result come back on screen."""
+    """Check the sheet and load it. A small sheet is loaded now and its result returned ("done": 1);
+    a big one is queued, and its progress and result come back on screen."""
     frappe.has_permission("Item", "create", throw=True)
     frappe.has_permission("Item", "write", throw=True)
     frappe.has_permission("Data Import", "create", throw=True)
     wanted = read_sheet(file_url)
     if not wanted:
         frappe.throw(_("No item names were found in the sheet."))
+    if len(wanted) <= INLINE_MAX:
+        result = upload(wanted, file_url, inline=True)
+        return {"done": 1, "items_in_sheet": len(wanted), "result": result,
+                "import": _import_counts(result["data_import"]) if result["data_import"] else None}
     # standard queue: it always has a worker here (the long queue may not, so uploads sat waiting)
     frappe.enqueue(
         "sarkarneel531_erp.vibe_parts.item_upload.run",
@@ -125,10 +133,11 @@ def start(file_url: str):
         job_id=f"vibe_item_upload_default::{file_url}",
         deduplicate=True,
     )
-    return {"items_in_sheet": len(wanted)}
+    return {"done": 0, "items_in_sheet": len(wanted)}
 
 
 def run(file_url, user):
+    frappe.publish_realtime(EVENT, {"stage": "started"}, user=user)
     try:
         result = upload(read_sheet(file_url), file_url, user)
         frappe.publish_realtime(EVENT, {"stage": "aliases_done", **result}, user=user, after_commit=True)
@@ -142,7 +151,7 @@ def _by_case(doctype):
     return {n.casefold(): n for n in frappe.get_all(doctype, pluck="name")}
 
 
-def upload(wanted, file_url, user=None):
+def upload(wanted, file_url, user=None, inline=False):
     names = list(wanted)
     found = {}
     for i in range(0, len(names), 1000):
@@ -182,12 +191,13 @@ def upload(wanted, file_url, user=None):
 
     if new_items:
         out["new_items"] = len(new_items)
-        out["data_import"] = _start_data_import(new_items, file_url, out)
+        out["data_import"] = _start_data_import(new_items, file_url, out, inline)
     return out
 
 
-def _start_data_import(new_items, file_url, out):
-    """Write the new items as an ERPNext Data Import sheet (one alias per row) and start ERPNext's own import."""
+def _start_data_import(new_items, file_url, out, inline=False):
+    """Write the new items as an ERPNext Data Import sheet (one alias per row) and run ERPNext's own import:
+    now, in this request, when inline; otherwise as ERPNext's own background job."""
     groups, uoms = _by_case("Item Group"), _by_case("UOM")
     default_group = frappe.db.get_single_value("Stock Settings", "item_group") or "All Item Groups"
     default_uom = frappe.db.get_single_value("Stock Settings", "stock_uom") or "Nos"
@@ -216,14 +226,17 @@ def _start_data_import(new_items, file_url, out):
                             "content": buf.getvalue()}).insert()
     di = frappe.get_doc({"doctype": "Data Import", "reference_doctype": "Item", "import_type": "Insert New Records",
                          "import_file": sheet.file_url, "mute_emails": 1}).insert()
-    di.start_import()
+    if inline:
+        # the same function ERPNext's background job runs, called here so a small sheet needs no worker
+        from frappe.core.doctype.data_import.data_import import start_import as run_import
+
+        run_import(di.name)
+    else:
+        di.start_import()
     return di.name
 
 
-@frappe.whitelist(methods=["GET"])
-def import_result(data_import: str):
-    """Read-only: how a Data Import of items ended - status, rows imported and rows that failed."""
-    frappe.has_permission("Data Import", "read", doc=data_import, throw=True)
+def _import_counts(data_import):
     log = frappe.qb.DocType("Data Import Log")
     rows = (
         frappe.qb.from_(log)
@@ -236,3 +249,10 @@ def import_result(data_import: str):
         "imported": sum(r.n for r in rows if r.success),
         "failed": sum(r.n for r in rows if not r.success),
     }
+
+
+@frappe.whitelist(methods=["GET"])
+def import_result(data_import: str):
+    """Read-only: how a Data Import of items ended - status, rows imported and rows that failed."""
+    frappe.has_permission("Data Import", "read", doc=data_import, throw=True)
+    return _import_counts(data_import)
