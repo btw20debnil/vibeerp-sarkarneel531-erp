@@ -1,8 +1,9 @@
 // RG Spare: "Add Item" on the item list opens a small pop-up with only Item Name, the alias table, Item Group and
 // Main group (filled by itself, the group above the Item Group). The new item gets the default unit (Stock Settings,
 // Pcs), Maintain Stock and Allow Sales ticked. "Edit Full Form" opens the whole item form instead.
-// The same alias can't be given twice: a repeat is cleared as soon as it is typed (the later row, the one just typed),
-// and Save refuses while one is there (compared without spaces and capitals, so "ABC 1" and "abc1" count as the same).
+// The same alias can't be given twice: a repeat stays where it was typed so the user can change it, but its row is
+// marked red with a message, and Save refuses until it is changed or removed (compared without spaces and capitals,
+// so "ABC 1" and "abc1" count as the same).
 // ERPNext's own pop-up can't hold a table, so the list's Add button uses this one (a list setting, nothing replaced).
 (() => {
 	const settings = (frappe.listview_settings["Item"] = frappe.listview_settings["Item"] || {});
@@ -22,16 +23,17 @@
 		return g;
 	};
 
-	// the first row whose alias repeats an earlier row, with the earlier alias
-	const first_repeat = (rows) => {
+	// every row that repeats an earlier row, with the earlier alias
+	const repeats = (rows) => {
 		const seen = new Map();
+		const out = [];
 		for (const r of rows || []) {
 			const k = key(r.alias_name);
 			if (!k) continue;
-			if (seen.has(k)) return { row: r, earlier: seen.get(k) };
-			seen.set(k, (r.alias_name || "").trim());
+			if (seen.has(k)) out.push({ row: r, earlier: seen.get(k) });
+			else seen.set(k, (r.alias_name || "").trim());
 		}
-		return null;
+		return out;
 	};
 
 	const open = () => {
@@ -39,27 +41,39 @@
 		const table = () => d.fields_dict.aliases;
 		const rows = () => table().df.data || [];
 
-		const refuse = (typed, earlier) =>
+		const say = (list) =>
 			frappe.msgprint({
 				title: __("Alias already added"),
 				indicator: "red",
 				message:
-					key(typed) && typed.trim() !== earlier
-						? __("{0} is the same as the alias {1} already added. Each alias can be given only once.", [
-								`<b>${esc(typed)}</b>`,
-								`<b>${esc(earlier)}</b>`,
-						  ])
-						: __("{0} is already an alias of this item. Each alias can be given only once.", [`<b>${esc(typed)}</b>`]),
+					list
+						.map(({ row, earlier }) =>
+							(row.alias_name || "").trim() === earlier
+								? __("{0} is already an alias of this item.", [`<b>${esc(earlier)}</b>`])
+								: __("{0} is the same as the alias {1} already added.", [`<b>${esc(row.alias_name)}</b>`, `<b>${esc(earlier)}</b>`])
+						)
+						.join("<br>") + "<br><br>" + __("Change or remove the row marked in red. Each alias can be given only once."),
 			});
 
-		// typed into an alias box: a repeat of an earlier row is cleared and refused
+		// mark the repeated rows red (the rows stay as typed)
+		const mark = () => {
+			const bad = new Set(repeats(rows()).map((x) => x.row));
+			for (const gr of table().grid.grid_rows || []) {
+				const on = bad.has(gr.doc);
+				$(gr.wrapper)
+					.toggleClass("vibe-alias-repeat", on)
+					.css({ "background-color": on ? "var(--red-50, #fff5f5)" : "", "box-shadow": on ? "inset 3px 0 0 var(--red-500, #e03636)" : "" });
+				$(gr.wrapper).find("input").css("color", on ? "var(--red-600, #c92a2a)" : "");
+			}
+		};
+
+		// typed into an alias box: a repeat is kept, marked and explained
 		function on_alias() {
-			const hit = first_repeat(rows());
-			if (!hit) return;
-			const typed = hit.row.alias_name || "";
-			hit.row.alias_name = "";
-			table().grid.refresh();
-			refuse(typed, hit.earlier);
+			setTimeout(() => {
+				mark();
+				const list = repeats(rows());
+				if (list.length) say(list);
+			}, 0);
 		}
 
 		d = new frappe.ui.Dialog({
@@ -92,9 +106,10 @@
 			],
 			primary_action_label: __("Save"),
 			async primary_action(v) {
-				const hit = first_repeat(rows());
-				if (hit) {
-					refuse(hit.row.alias_name || "", hit.earlier);
+				const list = repeats(rows());
+				if (list.length) {
+					mark();
+					say(list);
 					return;
 				}
 				const aliases = rows()
@@ -126,6 +141,8 @@
 				frappe.new_doc("Item");
 			},
 		});
+		// rows removed or redrawn: mark again
+		table().grid.wrapper.on("click", ".grid-remove-rows, .grid-delete-row", () => setTimeout(mark, 50));
 		d.show();
 	};
 
