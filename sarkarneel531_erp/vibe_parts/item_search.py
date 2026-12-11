@@ -1,6 +1,7 @@
 """RG Spare: the item box on bills and orders (Sales Invoice, POS, Quotation, Sales Order, Delivery Note, Purchase
 Order/Receipt/Invoice, Material Request, Stock Entry...) finds items while ignoring spaces, dashes, dots and every other
 special character, and capitals. "Y11rm 001" finds "Y11- RM 001". An item's aliases (other names) find it too.
+Clicking the empty box lists all items, up to SHOW_ALL.
 
 The forms point their item box here (public/js/vibe_item_search.js). ERPNext's own item search runs first and its
 results come first, unchanged. Items whose code, name or one of whose aliases match once special characters are left
@@ -14,6 +15,8 @@ import frappe
 from erpnext.controllers.queries import item_query as _erpnext_item_query
 
 _SKIP = re.compile(r"[^0-9a-z\u0080-￿]+")
+# the most lines the list holds: drawing many more than this slows the screen on every click
+SHOW_ALL = 2000
 
 
 def _norm(text):
@@ -67,6 +70,8 @@ def _key(row):
 @frappe.validate_and_sanitize_search_inputs
 def item_query(doctype, txt, searchfield, start, page_len, filters, as_dict=False):
     filters = _parse(filters)
+    if not (txt or "").strip():
+        page_len = max(int(page_len or 0), SHOW_ALL)
     rows = list(_erpnext_item_query(doctype, txt, searchfield, start, page_len, copy.deepcopy(filters), as_dict=as_dict) or [])
     q = _norm(txt)
     if len(q) < 2 or int(start or 0) > 0:
