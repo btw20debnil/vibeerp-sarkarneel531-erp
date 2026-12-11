@@ -44,14 +44,14 @@ for _dt, _ev, _fn in [
 for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
-# Alias side panel and Stock Query on the bill forms
+# Stock Query on the bill forms. The alias side panel's script is not loaded (the owner had the panel removed):
+# "Billed as" is filled by vibe_item_names.js alone, so nothing else may set it when an item is picked.
 for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
-            "Purchase Order", "Purchase Receipt", "Purchase Invoice"]:
-    doctype_js[_dt] = _vp_add(doctype_js.get(_dt), "public/js/vibe_item_alias.js", "public/js/vibe_stock_query.js")
-for _dt in ["Stock Entry", "Material Request", "Payment Entry", "Journal Entry"]:
+            "Purchase Order", "Purchase Receipt", "Purchase Invoice",
+            "Stock Entry", "Material Request", "Payment Entry", "Journal Entry"]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), "public/js/vibe_stock_query.js")
 
-# --- Stock Query, no tax on screens, Billed as follows the item ---
+# --- Stock Query, no tax on screens, item box and Billed as ---
 app_include_js = _vp_add(
     app_include_js,
     "/assets/sarkarneel531_erp/js/vibe_item_names.js",
@@ -63,7 +63,6 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_item_list_once.js",
     "/assets/sarkarneel531_erp/js/vibe_item_quick_entry.js",
     "/assets/sarkarneel531_erp/js/vibe_item_search.js",
-    "/assets/sarkarneel531_erp/js/vibe_billed_follow.js",
 )
 app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_no_tax.css")
 
