@@ -12,7 +12,21 @@ CUSTOM_FIELDS: dict[str, list[dict]] = {
         {"fieldname": "cash_denominations", "label": "Cash Denominations", "fieldtype": "Table", "options": "Cash Denomination Count", "insert_after": "cash_count_section"},
         {"fieldname": "counted_cash_total", "label": "Counted cash total", "fieldtype": "Currency", "insert_after": "cash_denominations", "description": "Filled from the denominations if you list them, else type the counted cash"},
         {"fieldname": "difference_vs_expected_cash", "label": "Difference vs expected cash", "fieldtype": "Currency", "read_only": 1, "insert_after": "counted_cash_total"},
-    ]
+    ],
+    "Item": [
+        {
+            "fieldname": "main_group",
+            "label": "Main group",
+            "fieldtype": "Link",
+            "options": "Item Group",
+            "insert_after": "item_group",
+            "read_only": 1,
+            "in_list_view": 1,
+            "in_standard_filter": 1,
+            "search_index": 1,
+            "description": "The group above the item's group, filled by itself",
+        },
+    ],
 }
 
 PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
@@ -45,10 +59,11 @@ def after_migrate():
     from . import setup_data
 
     setup_data.apply()
-    from sarkarneel531_erp.vibe_parts import cost_level, name_once, no_tax_leftovers
+    from sarkarneel531_erp.vibe_parts import cost_level, main_group, name_once, no_tax_leftovers
 
     cost_level.apply()  # after setup_data: its permlevel 1 setters on invoice lines are replaced by level 7
     name_once.apply()  # item code box labelled "Item Name", the duplicate name hidden
     no_tax_leftovers.apply()
+    main_group.backfill()  # items made before the Main group field get theirs
     _counter_receipt()
     frappe.db.commit()

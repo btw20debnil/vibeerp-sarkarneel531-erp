@@ -130,3 +130,13 @@ except NameError:
     doctype_list_js = {}
 doctype_list_js = dict(doctype_list_js or {})
 doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_item_upload_list.js", "public/js/vibe_item_delete_list.js")
+
+# --- Main group on Item: filled from the item group tree; follows a group that is moved ---
+doc_events.setdefault("Item", {})["validate"] = _vp_add(
+    doc_events.get("Item", {}).get("validate"),
+    "sarkarneel531_erp.vibe_parts.main_group.fill",
+)
+doc_events.setdefault("Item Group", {})["on_update"] = _vp_add(
+    doc_events.get("Item Group", {}).get("on_update"),
+    "sarkarneel531_erp.vibe_parts.main_group.on_group_update",
+)
