@@ -1,0 +1,189 @@
+// Keyboard entry, like Tally (replaces vibe_enter_pick.js).
+// Enter: next column on the item table; after the last column, the next line (added if needed).
+// Backspace: previous column / previous line. After typing in a box it deletes letters, and goes back once it is empty.
+// Moving into a filled box and typing replaces the value. A second click in the box edits it instead.
+// With a dropdown open, Enter picks the line only if the user typed or used the arrows in that box.
+(() => {
+	if (window.vibe_keys) return;
+	window.vibe_keys = true;
+	const DOCTYPES = ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note", "Stock Entry", "Material Request", "Supplier Quotation", "Stock Reconciliation"];
+	const BOXES = "input[data-fieldname], select[data-fieldname]";
+	const typeable = (t) => t && t.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file", "range", "hidden"].includes(t.type);
+	const usable = (el) => el && !el.disabled && !el.readOnly && el.offsetParent !== null && el.type !== "checkbox" && el.type !== "hidden";
+	const go = (el) => setTimeout(() => { el.focus(); el.select && el.select(); }, 0);
+
+	let fresh = null; // the box just moved into: typing replaces its value, Backspace goes back
+	let touched = false; // typed or arrowed in the current box
+	let pressed = null; // box being clicked for the first time
+
+	const onForm = (t) => t && t.closest && t.closest(".form-layout, .modal");
+	document.addEventListener("focusin", (e) => {
+		const t = e.target;
+		touched = false;
+		fresh = null;
+		if (!typeable(t) || !onForm(t)) return;
+		fresh = t;
+		setTimeout(() => { if (fresh === t && document.activeElement === t && t.value) t.select(); }, 0);
+	}, true);
+	document.addEventListener("mousedown", (e) => {
+		const t = e.target;
+		pressed = null;
+		if (!typeable(t)) return;
+		if (document.activeElement === t) fresh = null; // second click: edit the value
+		else pressed = t;
+	}, true);
+	document.addEventListener("mouseup", (e) => {
+		if (pressed && e.target === pressed) {
+			e.preventDefault();
+			pressed.select();
+		}
+		pressed = null;
+	}, true);
+	document.addEventListener("input", (e) => {
+		if (e.target !== document.activeElement) return;
+		touched = true;
+		fresh = null;
+	}, true);
+
+	const gridOf = (row) => {
+		const wrap = row.closest('.frappe-control[data-fieldtype="Table"]');
+		const fn = wrap && wrap.getAttribute("data-fieldname");
+		return fn && window.cur_frm && cur_frm.fields_dict[fn] && cur_frm.fields_dict[fn].grid;
+	};
+	const boxes = (row) => Array.from(row.querySelectorAll(BOXES)).filter(usable);
+
+	// The field's own control (a cell on an item line, or a field of the form).
+	const controlOf = (row, fieldname) => {
+		if (!fieldname) return null;
+		if (row) {
+			const grid = gridOf(row);
+			const gr = grid && grid.grid_rows_by_docname && grid.grid_rows_by_docname[row.getAttribute("data-name")];
+			return (gr && gr.on_grid_fields_dict && gr.on_grid_fields_dict[fieldname]) || null;
+		}
+		return (window.cur_frm && cur_frm.fields_dict[fieldname]) || null;
+	};
+
+	// The open dropdown of this box and the line the arrow keys are on (else the first line).
+	const openList = (t, ctl) => {
+		const aw = ctl && ctl.awesomplete;
+		const ul = (aw && aw.ul) || t.closest(".awesomplete")?.querySelector('ul, [role="listbox"]') || null;
+		if (!ul || !ul.children.length || ul.hasAttribute("hidden")) return null;
+		if (aw && aw.opened === false) return null;
+		const li = (aw && aw.index >= 0 && ul.children[aw.index]) || ul.querySelector('[aria-selected="true"]') || ul.children[0];
+		return { aw, ul, li };
+	};
+
+	// Only if the dropdown itself did not take the Enter: enter the line as a mouse click would.
+	const pickLine = ({ aw, li }) => {
+		if (aw && typeof aw.select === "function") {
+			try { return aw.select(li); } catch (err) { /* fall through to a click */ }
+		}
+		const opts = { bubbles: true, cancelable: true, button: 0 };
+		li.dispatchEvent(new MouseEvent("mousedown", opts));
+		li.dispatchEvent(new MouseEvent("click", opts));
+	};
+
+	// Open a line and put the cursor in its first (or last) box.
+	const focusLine = (grid, name, last, tries = 0) => {
+		const row = document.querySelector(`.grid-row[data-name="${name}"]`);
+		const list = row ? boxes(row) : [];
+		if (list.length > 1) return go(list[last ? list.length - 1 : 0]);
+		const gr = grid.grid_rows_by_docname && grid.grid_rows_by_docname[name];
+		if (gr && gr.activate && tries % 4 === 1) gr.activate();
+		if (tries < 12) setTimeout(() => focusLine(grid, name, last, tries + 1), 120);
+	};
+	const lineAt = (grid, row, step) => {
+		const rows = grid.grid_rows || [];
+		const i = rows.findIndex((r) => r.doc && r.doc.name === row.getAttribute("data-name"));
+		return i >= 0 ? rows[i + step] : null;
+	};
+
+	const forward = (grid, row, fieldname) => {
+		const list = boxes(row);
+		const i = list.findIndex((el) => el.getAttribute("data-fieldname") === fieldname);
+		if (i >= 0 && list[i + 1]) return go(list[i + 1]);
+		const next = lineAt(grid, row, 1);
+		if (next) {
+			next.activate && next.activate();
+			return focusLine(grid, next.doc.name);
+		}
+		grid.add_new_row(null, null, true);
+		setTimeout(() => {
+			const added = (grid.grid_rows || []).slice(-1)[0];
+			if (added && added.doc) focusLine(grid, added.doc.name);
+		}, 200);
+	};
+	const back = (grid, row, fieldname) => {
+		const list = boxes(row);
+		const i = list.findIndex((el) => el.getAttribute("data-fieldname") === fieldname);
+		if (i > 0) return go(list[i - 1]);
+		const prev = lineAt(grid, row, -1);
+		if (prev) {
+			prev.activate && prev.activate();
+			focusLine(grid, prev.doc.name, true);
+		}
+	};
+
+	// The line Enter adds after the last one stays empty: drop empty lines on save. A line with anything typed on it is
+	// kept, and a document with only empty lines is left alone so the usual "item is required" message still shows.
+	const blank = (r) => !r.item_code && !r.item_name && !r.description && !r.barcode && !flt(r.rate) && !flt(r.amount);
+	const drop_blank_lines = (frm) => {
+		const rows = frm.doc.items || [];
+		const empty = rows.filter(blank);
+		if (!empty.length || empty.length === rows.length) return;
+		empty.forEach((r) => frappe.model.clear_doc(r.doctype, r.name));
+		frm.refresh_field("items");
+	};
+	DOCTYPES.forEach((doctype) => frappe.ui.form.on(doctype, { validate: drop_blank_lines }));
+
+	document.addEventListener("keydown", (e) => {
+		const t = e.target;
+		if (!t || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+		const isBox = typeable(t) || t.tagName === "SELECT";
+		if (!isBox || !onForm(t)) return;
+		if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) { fresh = null; return; }
+		if (["ArrowUp", "ArrowDown"].includes(e.key)) { touched = true; return; }
+		// typing into a box just moved into replaces its value, even one filled in after the cursor arrived
+		if (e.key.length === 1) { if (fresh === t && t.select) t.select(); return; }
+
+		if ((e.key !== "Enter" && e.key !== "Backspace") || e.shiftKey) return;
+		const row = t.closest(".grid-row");
+		const grid = row && window.cur_frm && DOCTYPES.includes(cur_frm.doctype) && gridOf(row);
+		const cell = t.closest("[data-fieldname]");
+		const fieldname = cell && cell.getAttribute("data-fieldname");
+
+		if (e.key === "Backspace") {
+			if (!grid || (t.value && fresh !== t)) return; // editing: delete letters as usual
+			e.preventDefault();
+			e.stopPropagation();
+			if (!e.repeat) back(grid, row, fieldname);
+			return;
+		}
+
+		if (!window.cur_frm || !DOCTYPES.includes(cur_frm.doctype) || !t.closest(".form-layout")) return;
+		const list = openList(t, controlOf(row, fieldname));
+		if (list && (touched || !grid)) {
+			// Let the dropdown take this Enter itself (it enters the highlighted line, as a click does), then stop it
+			// there so the table does not also move on.
+			const stopHere = (ev) => {
+				t.removeEventListener("keydown", stopHere);
+				ev.preventDefault();
+				ev.stopPropagation();
+			};
+			t.addEventListener("keydown", stopHere);
+			const before = t.value;
+			setTimeout(() => {
+				const stillOpen = list.ul.isConnected && !list.ul.hasAttribute("hidden") && list.ul.children.length;
+				if (stillOpen || (!t.value && !before)) pickLine(list);
+			}, 80);
+			if (grid) setTimeout(() => forward(grid, row, fieldname), 700);
+			return;
+		}
+		if (!grid) return;
+		// nothing typed or arrowed here: keep the value as it is (an open dropdown must not change it) and move on
+		e.preventDefault();
+		e.stopPropagation();
+		if (touched) t.dispatchEvent(new Event("change", { bubbles: true }));
+		setTimeout(() => forward(grid, row, fieldname), touched ? 150 : 0);
+	}, true);
+})();

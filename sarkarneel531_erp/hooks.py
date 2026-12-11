@@ -55,7 +55,7 @@ for _dt, _ev, _fn in [
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 doctype_js = dict(doctype_js or {})
-# vibe_enter_pick.js and vibe_item_names.js load once, through app_include_js below
+# vibe_keys.js and vibe_item_names.js load once, through app_include_js below
 for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
@@ -77,7 +77,7 @@ app_include_js = _vp_add(
     app_include_js,
     "/assets/sarkarneel531_erp/js/vibe_item_names.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query.js",
-    "/assets/sarkarneel531_erp/js/vibe_enter_pick.js",
+    "/assets/sarkarneel531_erp/js/vibe_keys.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",
     "/assets/sarkarneel531_erp/js/vibe_item_list_once.js",
