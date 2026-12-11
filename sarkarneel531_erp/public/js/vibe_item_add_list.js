@@ -1,9 +1,13 @@
 // RG Spare: "Add Item" on the item list opens a small pop-up with only Item Name, the alias table, Item Group and
 // Main group (filled by itself, the group above the Item Group). The new item gets the default unit (Stock Settings,
 // Pcs), Maintain Stock and Allow Sales ticked. "Edit Full Form" opens the whole item form instead.
+// The same alias can't be given twice: a repeat is cleared as soon as it is typed (the later row, the one just typed),
+// and Save refuses while one is there (compared without spaces and capitals, so "ABC 1" and "abc1" count as the same).
 // ERPNext's own pop-up can't hold a table, so the list's Add button uses this one (a list setting, nothing replaced).
 (() => {
 	const settings = (frappe.listview_settings["Item"] = frappe.listview_settings["Item"] || {});
+	const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
+	const key = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
 
 	const parent_of = async (group) =>
 		(await frappe.db.get_value("Item Group", group, "parent_item_group"))?.message?.parent_item_group || null;
@@ -18,8 +22,47 @@
 		return g;
 	};
 
+	// the first row whose alias repeats an earlier row, with the earlier alias
+	const first_repeat = (rows) => {
+		const seen = new Map();
+		for (const r of rows || []) {
+			const k = key(r.alias_name);
+			if (!k) continue;
+			if (seen.has(k)) return { row: r, earlier: seen.get(k) };
+			seen.set(k, (r.alias_name || "").trim());
+		}
+		return null;
+	};
+
 	const open = () => {
-		const d = new frappe.ui.Dialog({
+		let d;
+		const table = () => d.fields_dict.aliases;
+		const rows = () => table().df.data || [];
+
+		const refuse = (typed, earlier) =>
+			frappe.msgprint({
+				title: __("Alias already added"),
+				indicator: "red",
+				message:
+					key(typed) && typed.trim() !== earlier
+						? __("{0} is the same as the alias {1} already added. Each alias can be given only once.", [
+								`<b>${esc(typed)}</b>`,
+								`<b>${esc(earlier)}</b>`,
+						  ])
+						: __("{0} is already an alias of this item. Each alias can be given only once.", [`<b>${esc(typed)}</b>`]),
+			});
+
+		// typed into an alias box: a repeat of an earlier row is cleared and refused
+		function on_alias() {
+			const hit = first_repeat(rows());
+			if (!hit) return;
+			const typed = hit.row.alias_name || "";
+			hit.row.alias_name = "";
+			table().grid.refresh();
+			refuse(typed, hit.earlier);
+		}
+
+		d = new frappe.ui.Dialog({
 			title: __("New Item"),
 			fields: [
 				{ fieldname: "item_code", label: __("Item Name"), fieldtype: "Data", reqd: 1 },
@@ -30,7 +73,7 @@
 					cannot_add_rows: 0,
 					in_place_edit: 1,
 					data: [],
-					fields: [{ fieldname: "alias_name", label: __("Alias"), fieldtype: "Data", in_list_view: 1 }],
+					fields: [{ fieldname: "alias_name", label: __("Alias"), fieldtype: "Data", in_list_view: 1, onchange: on_alias }],
 				},
 				{ fieldtype: "Section Break" },
 				{
@@ -49,7 +92,12 @@
 			],
 			primary_action_label: __("Save"),
 			async primary_action(v) {
-				const aliases = (v.aliases || [])
+				const hit = first_repeat(rows());
+				if (hit) {
+					refuse(hit.row.alias_name || "", hit.earlier);
+					return;
+				}
+				const aliases = rows()
 					.map((r) => (r.alias_name || "").trim())
 					.filter(Boolean)
 					.map((alias_name) => ({ alias_name }));
