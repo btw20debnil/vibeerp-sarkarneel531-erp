@@ -7,13 +7,21 @@
 - A sheet of up to INLINE_MAX items is loaded straight away, in the request itself, so it never waits for a
   background worker. A bigger sheet runs as a background job; the screen says when it is still waiting to start.
 
-Columns are found by name, in any order; title rows above the header (as Tally prints them) are skipped:
-- item (required): Name, Item Name, Item Code, Name of Item, Stock Item, Item, Particulars
-- aliases: Alias, Aliases, Other Names, or Alias 1, Alias 2 ... (several in one cell separated by ";" or new lines;
-  the same item may also repeat on several rows, one alias per row)
-- group: Under, Item Group, Group, Stock Group, Category; unit: Units, Unit, UOM, Stock UOM, Base Unit
-- rate: Selling Rate, Rate, Price, MRP, Standard Rate, Standard Selling Rate
-Groups and units the ERP doesn't have are reported, and those items go under the default group / unit. Viberp."""
+Two kinds of sheet are read:
+1. A sheet with a header row. Columns are found by name, in any order; title rows above the header are skipped:
+   - item (required): Name, Item Name, Item Code, Name of Item, Stock Item, Item, Particulars
+   - aliases: Alias, Aliases, Other Names, or Alias 1, Alias 2 ... (several in one cell separated by ";" or new
+     lines; the same item may also repeat on several rows, one alias per row)
+   - group: Under, Item Group, Group, Stock Group, Category; unit: Units, Unit, UOM, Stock UOM, Base Unit
+   - rate: Selling Rate, Rate, Price, MRP, Standard Rate, Standard Selling Rate
+   Groups and units the ERP doesn't have are reported, and those items go under the default group / unit.
+2. The owner's Tally item list as Excel (.xlsx), no header, one name per row, told apart by the cell's font:
+   - bold = a group. A bold row straight after another bold row is the sub group of the first (main group);
+     a bold row followed by items is a sub group of the current main group.
+   - italic = an item, in the current sub group (or the main group if there is no sub group yet).
+   - plain (indented) = an alias of the item above it.
+   Missing groups are made (main group as a group, its sub groups under it). Only Excel keeps bold and italic,
+   so a CSV of this list is refused with a message to upload the Excel file. Viberp."""
 import csv
 import io
 from urllib.parse import urlparse
@@ -38,6 +46,7 @@ IMPORT_FIELDS = ["item_code", "item_name", "item_group", "stock_uom", "is_stock_
 SHOW = 25  # how many examples of each problem are listed back
 EVERY = 200  # progress is sent every this many items
 INLINE_MAX = 250  # sheets up to this many items load at once, without a background job
+ROOT_GROUP = "All Item Groups"
 
 
 def _import_columns():
@@ -51,16 +60,61 @@ def _key(h):
     return " ".join(str(h or "").replace("_", " ").split()).lower()
 
 
+def _is_xlsx(file_doc):
+    return (file_doc.file_name or file_doc.file_url or "").lower().endswith(".xlsx")
+
+
 def _rows(file_doc):
     content = file_doc.get_content()
-    name = (file_doc.file_name or file_doc.file_url or "").lower()
-    if name.endswith(".xlsx"):
+    if _is_xlsx(file_doc):
         from frappe.utils.xlsxutils import read_xlsx_file_from_attached_file
 
         return read_xlsx_file_from_attached_file(fcontent=content) or []
     if isinstance(content, bytes):
         content = content.decode("utf-8-sig", errors="replace")
     return list(csv.reader(io.StringIO(content.lstrip("﻿"))))
+
+
+def _styled_rows(file_doc):
+    """[(kind, text)] for each filled row of the first sheet: kind is group (bold), item (italic) or alias
+    (neither), from the font of the row's first filled cell."""
+    from openpyxl import load_workbook
+
+    content = file_doc.get_content()
+    if isinstance(content, str):
+        content = content.encode("latin-1")
+    ws = load_workbook(io.BytesIO(content), data_only=True).worksheets[0]
+    out = []
+    for row in ws.iter_rows():
+        cell = next((c for c in row if c.value is not None and str(c.value).strip()), None)
+        if cell is None:
+            continue
+        font = cell.font
+        kind = "group" if font is not None and font.b else "item" if font is not None and font.i else "alias"
+        out.append((kind, str(cell.value).strip()))
+    return out
+
+
+def _read_layout(styled):
+    """The Tally item list (bold groups, italic items, plain aliases) as read_sheet's result."""
+    wanted = {}
+    main = sub = last = None
+    for i, (kind, text) in enumerate(styled):
+        if kind == "group":
+            if i + 1 < len(styled) and styled[i + 1][0] == "group":
+                main, sub = text, None
+            else:
+                sub = text
+            last = None
+        elif kind == "item":
+            group = sub or main or ""
+            parent = main if sub else None
+            entry = wanted.setdefault(text, {"aliases": [], "group": group, "parent_group": parent, "uom": "", "rate": "",
+                                             "layout": 1})
+            last = entry
+        elif last is not None:
+            last["aliases"].extend(_split_aliases(text))
+    return wanted
 
 
 def _columns(header):
@@ -81,15 +135,25 @@ def _file(file_url):
 
 
 def read_sheet(file_url):
-    """{item name: {"aliases": [...], "group", "uom", "rate"}} from the uploaded file, in sheet order."""
-    rows = [r for r in _rows(_file(file_url)) if any(str(c or "").strip() for c in r)]
+    """{item name: {"aliases": [...], "group", "uom", "rate"}} from the uploaded file, in sheet order.
+    Items from the Tally list layout also carry "parent_group" (their main group) and "layout": 1."""
+    file_doc = _file(file_url)
+    rows = [r for r in _rows(file_doc) if any(str(c or "").strip() for c in r)]
     head_at = next((i for i, r in enumerate(rows[:15]) if _columns(r)["name"] is not None), None)
     if head_at is None:
+        if _is_xlsx(file_doc):
+            styled = _styled_rows(file_doc)
+            kinds = {k for k, _t in styled}
+            if "group" in kinds and "item" in kinds:
+                return _read_layout(styled)
         first = rows[0] if rows else []
         frappe.throw(
             _("The sheet needs an item column (Name, Item Name or Item Code). Its first row has: {0}").format(
                 ", ".join(str(h) for h in first if h) or _("nothing")
-            ),
+            )
+            + "<br><br>"
+            + _("For the Tally item list (groups in bold, items in italic, aliases indented below), upload the "
+                "Excel (.xlsx) file: a CSV loses the bold and italic, so groups, items and aliases can't be told apart."),
             title=_("Columns not found"),
         )
     cols = _columns(rows[head_at])
@@ -151,6 +215,40 @@ def _by_case(doctype):
     return {n.casefold(): n for n in frappe.get_all(doctype, pluck="name")}
 
 
+def _ensure_groups(wanted, out):
+    """Make the item groups a Tally list layout names: each main group as a group under All Item Groups,
+    each sub group under its main group. Groups already in the ERP (any letter case) are used as they are."""
+    pairs = list(dict.fromkeys((d.get("parent_group"), d["group"]) for d in wanted.values() if d.get("layout") and d["group"]))
+    if not pairs:
+        return
+    groups = _by_case("Item Group")
+    root = ROOT_GROUP if frappe.db.exists("Item Group", ROOT_GROUP) else None
+
+    def make(name, parent, is_group):
+        have = groups.get(name.casefold())
+        if have:
+            if is_group and not frappe.db.get_value("Item Group", have, "is_group"):
+                doc = frappe.get_doc("Item Group", have)
+                doc.is_group = 1
+                doc.save()
+            return have
+        doc = frappe.get_doc({"doctype": "Item Group", "item_group_name": name, "parent_item_group": parent,
+                              "is_group": is_group}).insert()
+        groups[name.casefold()] = doc.name
+        out["groups_added"] += 1
+        return doc.name
+
+    mains = {}
+    for parent, group in pairs:
+        under = root
+        if parent:
+            if parent not in mains:
+                mains[parent] = make(parent, root, 1)
+            under = mains[parent]
+        if group not in mains:
+            make(group, under, 0)
+
+
 def upload(wanted, file_url, user=None, inline=False):
     names = list(wanted)
     found = {}
@@ -163,7 +261,8 @@ def upload(wanted, file_url, user=None, inline=False):
         existing.setdefault(r.parent, []).append(r.alias_name)
 
     out = {"items_in_sheet": len(wanted), "existing": 0, "updated": 0, "aliases_added": 0, "new_items": 0,
-           "unknown_groups": [], "unknown_units": [], "data_import": None}
+           "groups_added": 0, "unknown_groups": [], "unknown_units": [], "data_import": None}
+    _ensure_groups(wanted, out)
     new_items = []
     total = len(wanted)
     for n, (sheet_name, data) in enumerate(wanted.items(), 1):
@@ -199,7 +298,7 @@ def _start_data_import(new_items, file_url, out, inline=False):
     """Write the new items as an ERPNext Data Import sheet (one alias per row) and run ERPNext's own import:
     now, in this request, when inline; otherwise as ERPNext's own background job."""
     groups, uoms = _by_case("Item Group"), _by_case("UOM")
-    default_group = frappe.db.get_single_value("Stock Settings", "item_group") or "All Item Groups"
+    default_group = frappe.db.get_single_value("Stock Settings", "item_group") or ROOT_GROUP
     default_uom = frappe.db.get_single_value("Stock Settings", "stock_uom") or "Nos"
     unknown_groups, unknown_units = [], []
     buf = io.StringIO()

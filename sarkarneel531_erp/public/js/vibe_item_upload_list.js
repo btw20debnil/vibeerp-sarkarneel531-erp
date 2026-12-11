@@ -1,5 +1,6 @@
-// RG Spare: "Upload items" on the Item list. Pick a Tally item sheet (CSV or Excel). Items already in the ERP get the
-// aliases they miss; new items go through ERPNext's own Data Import with their group, unit, rate and aliases.
+// RG Spare: "Upload items" on the Item list. Pick a Tally item sheet (CSV or Excel, or the Tally item list as Excel
+// with bold groups, italic items and indented aliases). Items already in the ERP get the aliases they miss; new items
+// go through ERPNext's own Data Import with their group, unit, rate and aliases.
 // A small sheet loads at once and its summary shows straight away. A big sheet runs in the background: the bar says
 // when it is still waiting to start, and after WAIT_MS without a start the screen says the background jobs are stopped
 // (a running worker picks a job up within seconds). If the job starts later anyway, the bar comes back by itself.
@@ -20,8 +21,11 @@
 	const finish = (imp) => {
 		frappe.hide_progress();
 		const r = first || {};
-		let rows = `<tr><td>${__("Items in the sheet")}</td><td class="text-right">${fmt(r.items_in_sheet)}</td></tr>
-			<tr><td>${__("Already in the item list")}</td><td class="text-right">${fmt(r.existing)}</td></tr>
+		let rows = `<tr><td>${__("Items in the sheet")}</td><td class="text-right">${fmt(r.items_in_sheet)}</td></tr>`;
+		if (r.groups_added) {
+			rows += `<tr><td>${__("Item groups added")}</td><td class="text-right">${fmt(r.groups_added)}</td></tr>`;
+		}
+		rows += `<tr><td>${__("Already in the item list")}</td><td class="text-right">${fmt(r.existing)}</td></tr>
 			<tr><td>${__("of those, given new aliases")}</td><td class="text-right">${fmt(r.updated)}</td></tr>`;
 		if (imp) {
 			rows += `<tr><td>${__("New items added")}</td><td class="text-right">${fmt(imp.imported)}</td></tr>
