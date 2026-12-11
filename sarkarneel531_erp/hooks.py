@@ -150,3 +150,6 @@ doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.
 
 # --- ERPNext's own new-item pop-up (opened from item boxes on bills): unit box hidden, Main group locked and filled ---
 app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_item_quick_entry.js")
+
+# --- Item box on bills and orders: spaces, dashes, other special characters and capitals don't matter ---
+app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_item_search.js")
