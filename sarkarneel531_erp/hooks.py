@@ -40,12 +40,12 @@ for _dt, _ev, _fn in [
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
-# vibe_keys2.js and vibe_item_names.js load once, through app_include_js below
+# vibe_keys3.js and vibe_item_names.js load once, through app_include_js below
 for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # Stock Query on the bill forms. The alias side panel's script is not loaded (the owner had the panel removed):
-# "Billed as" is filled by vibe_item_names.js (and by vibe_alias_lines3.js when an other-name line is picked).
+# "Billed as" is filled by vibe_item_names.js (and by vibe_alias_lines5.js when an other-name line is picked).
 for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
             "Purchase Order", "Purchase Receipt", "Purchase Invoice",
             "Stock Entry", "Material Request", "Payment Entry", "Journal Entry"]:
@@ -56,14 +56,14 @@ app_include_js = _vp_add(
     app_include_js,
     "/assets/sarkarneel531_erp/js/vibe_item_names.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query.js",
-    "/assets/sarkarneel531_erp/js/vibe_keys2.js",
+    "/assets/sarkarneel531_erp/js/vibe_keys3.js",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",
     "/assets/sarkarneel531_erp/js/vibe_item_list_once.js",
     "/assets/sarkarneel531_erp/js/vibe_item_quick_entry.js",
     "/assets/sarkarneel531_erp/js/vibe_item_search.js",
-    "/assets/sarkarneel531_erp/js/vibe_alias_lines3.js",
+    "/assets/sarkarneel531_erp/js/vibe_alias_lines5.js",
 )
 app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_no_tax.css")
 
