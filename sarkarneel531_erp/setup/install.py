@@ -37,6 +37,11 @@ PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Sales Invoice", "remarks", "allow_on_submit", "1", "Check"),
     ("POS Invoice", "remarks", "allow_on_submit", "1", "Check"),
     ("Journal Entry", "user_remark", "label", "Narration", "Data"),
+    # Customer Type is not used: hidden everywhere, every customer stays Company (its default)
+    ("Customer", "customer_type", "hidden", "1", "Check"),
+    ("Customer", "customer_type", "in_list_view", "0", "Check"),
+    ("Customer", "customer_type", "in_standard_filter", "0", "Check"),
+    ("Customer", "customer_type", "allow_in_quick_entry", "0", "Check"),
 ]
 
 RECEIPT = "Receipt 80mm"
