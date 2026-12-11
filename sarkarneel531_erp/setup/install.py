@@ -26,6 +26,7 @@ CUSTOM_FIELDS: dict[str, list[dict]] = {
             "read_only": 0,  # kept editable so it shows when empty; the form locks the box, the server fills it
             "in_list_view": 1,
             "in_standard_filter": 1,
+            "allow_in_quick_entry": 1,  # shown in ERPNext's new-item pop-up
             "search_index": 1,
             "description": "The group above the Item Group, filled by itself",
         },
@@ -46,6 +47,15 @@ PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Customer", "gstin", "hidden", "1", "Check"),
     ("Customer", "gstin", "in_list_view", "0", "Check"),
     ("Customer", "gstin", "in_standard_filter", "0", "Check"),
+    # New-item pop-ups. The item list's Add Item (vibe_item_add_list.js): Item Name, aliases, Item Group, Main group.
+    # ERPNext's own pop-up (from item boxes on bills) can't hold a table: Item Name, Item Group, Main group.
+    # Maintain Stock and Allow Sales stay ticked on every new item (default 1) and are left out of the pop-ups.
+    ("Item", "custom_alias_rows", "allow_in_quick_entry", "0", "Check"),
+    ("Item", "is_stock_item", "allow_in_quick_entry", "0", "Check"),
+    ("Item", "is_stock_item", "default", "1", "Text"),
+    ("Item", "is_sales_item", "allow_in_quick_entry", "0", "Check"),
+    ("Item", "is_sales_item", "default", "1", "Text"),
+    ("Item", "is_fixed_asset", "allow_in_quick_entry", "0", "Check"),
 ]
 
 RECEIPT = "Receipt 80mm"

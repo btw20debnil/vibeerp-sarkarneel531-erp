@@ -123,13 +123,18 @@ for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS I
         "sarkarneel531_erp.vibe_parts.billed_as_default.fill",
     )
 
-# --- Upload items / Delete items: buttons on the item list ---
+# --- Upload items / Delete items buttons, and the small Add Item pop-up, on the item list ---
 try:
     doctype_list_js
 except NameError:
     doctype_list_js = {}
 doctype_list_js = dict(doctype_list_js or {})
-doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_item_upload_list.js", "public/js/vibe_item_delete_list.js")
+doctype_list_js["Item"] = _vp_add(
+    doctype_list_js.get("Item"),
+    "public/js/vibe_item_upload_list.js",
+    "public/js/vibe_item_delete_list.js",
+    "public/js/vibe_item_add_list.js",
+)
 
 # --- Main group on Item: filled from the item group tree; follows a group that is moved ---
 doc_events.setdefault("Item", {})["validate"] = _vp_add(
@@ -142,3 +147,6 @@ doc_events.setdefault("Item Group", {})["on_update"] = _vp_add(
 )
 # the item form shows it beside Item Group and fills it as soon as the group is picked
 doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.js")
+
+# --- ERPNext's own new-item pop-up (opened from item boxes on bills): unit box hidden, Main group locked and filled ---
+app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_item_quick_entry.js")
