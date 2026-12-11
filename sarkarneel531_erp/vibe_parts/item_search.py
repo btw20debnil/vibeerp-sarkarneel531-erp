@@ -1,11 +1,11 @@
 """RG Spare: the item box on bills and orders (Sales Invoice, POS, Quotation, Sales Order, Delivery Note, Purchase
 Order/Receipt/Invoice, Material Request, Stock Entry...) finds items while ignoring spaces, dashes, dots and every other
-special character, and capitals. "Y11rm 001" finds "Y11- RM 001".
+special character, and capitals. "Y11rm 001" finds "Y11- RM 001". An item's aliases (other names) find it too.
 
 The forms point their item box here (public/js/vibe_item_search.js). ERPNext's own item search runs first and its
-results come first, unchanged. Items whose code or name match once special characters are left out are added after
-them, through ERPNext's same search, so its filters (disabled items, sales or purchase items, the customer's or
-supplier's items) still apply. Item aliases stay in the alias side panel."""
+results come first, unchanged. Items whose code, name or one of whose aliases match once special characters are left
+out are added after them, through ERPNext's same search, so its filters (disabled items, sales or purchase items, the
+customer's or supplier's items) still apply."""
 import copy
 import json
 import re
@@ -21,16 +21,20 @@ def _norm(text):
 
 
 def _matches(q, limit):
-    """Enabled items whose code or name contain q once special characters and capitals are left out."""
+    """Enabled items whose code, name or an alias contain q once special characters and capitals are left out.
+    Aliases are kept apart by a ~ so the end of one and the start of the next never match together."""
     return frappe.db.sql(
         """
         select name from `tabItem`
         where disabled = 0
           and (lower(regexp_replace(name, '[^[:alnum:]]', '')) like %(q)s
-               or lower(regexp_replace(ifnull(item_name, ''), '[^[:alnum:]]', '')) like %(q)s)
+               or lower(regexp_replace(ifnull(item_name, ''), '[^[:alnum:]]', '')) like %(q)s
+               or lower(regexp_replace(regexp_replace(ifnull(custom_aliases, ''), '[\\n;]+', '~'), '[^[:alnum:]~]', '')) like %(q)s)
         order by
           case when lower(regexp_replace(name, '[^[:alnum:]]', '')) = %(exact)s then 0
-               when lower(regexp_replace(name, '[^[:alnum:]]', '')) like %(start)s then 1 else 2 end,
+               when lower(regexp_replace(name, '[^[:alnum:]]', '')) like %(start)s then 1
+               when lower(regexp_replace(name, '[^[:alnum:]]', '')) like %(q)s then 2
+               when lower(regexp_replace(ifnull(item_name, ''), '[^[:alnum:]]', '')) like %(q)s then 2 else 3 end,
           name
         limit %(limit)s
         """,

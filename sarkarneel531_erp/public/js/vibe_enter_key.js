@@ -12,6 +12,36 @@
 		return fn && window.cur_frm && cur_frm.fields_dict[fn] && cur_frm.fields_dict[fn].grid;
 	};
 
+	// The field's own control (a cell on an item line, or a field of the form).
+	const controlOf = (row, fieldname) => {
+		if (!fieldname) return null;
+		if (row) {
+			const grid = gridOf(row);
+			const gr = grid && grid.grid_rows_by_docname && grid.grid_rows_by_docname[row.getAttribute("data-name")];
+			return (gr && gr.on_grid_fields_dict && gr.on_grid_fields_dict[fieldname]) || null;
+		}
+		return (window.cur_frm && cur_frm.fields_dict[fieldname]) || null;
+	};
+
+	// The open suggestion list of this box, and the line the arrow keys are on (else the first line).
+	const openList = (t, ctl) => {
+		const aw = ctl && ctl.awesomplete;
+		const ul = (aw && aw.ul) || t.closest(".awesomplete")?.querySelector("ul");
+		if (!ul || !ul.querySelector("li")) return null;
+		const open = aw ? aw.opened && !ul.hasAttribute("hidden") : !ul.hasAttribute("hidden") && ul.offsetParent !== null;
+		if (!open) return null;
+		const li = (aw && aw.index >= 0 && ul.children[aw.index]) || ul.querySelector('li[aria-selected="true"]') || ul.querySelector("li");
+		return { aw, ul, li };
+	};
+
+	// Enter the line exactly as a mouse click on it would.
+	const pickLine = ({ aw, li }) => {
+		if (aw && typeof aw.select === "function") return aw.select(li);
+		const opts = { bubbles: true, cancelable: true, button: 0 };
+		li.dispatchEvent(new MouseEvent("mousedown", opts));
+		li.dispatchEvent(new MouseEvent("click", opts));
+	};
+
 	const focusItem = (grid, name, tries = 0) => {
 		const el = document.querySelector(`.grid-row[data-name="${name}"] [data-fieldname="item_code"] input`);
 		if (usable(el)) return go(el);
@@ -58,14 +88,13 @@
 		const fieldname = cell && cell.getAttribute("data-fieldname");
 		const row = t.closest(".grid-row");
 
-		// an open suggestion list: choose the highlighted one, else the first, and do not move on yet
-		const ul = t.closest(".awesomplete")?.querySelector("ul");
-		if (ul && !ul.hasAttribute("hidden") && ul.offsetParent !== null && ul.querySelector("li")) {
-			const li = ul.querySelector('li[aria-selected="true"]') || ul.querySelector("li");
+		// an open suggestion list: enter the line the arrow keys are on (else the first), then go to Quantity
+		const list = openList(t, controlOf(row, fieldname));
+		if (list) {
 			e.preventDefault();
 			e.stopPropagation();
 			e.stopImmediatePropagation();
-			li.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+			pickLine(list);
 			if (row && fieldname === "item_code") setTimeout(() => {
 				const q = row.querySelector('[data-fieldname="qty"] input');
 				if (usable(q)) go(q);

@@ -55,11 +55,16 @@ for _dt, _ev, _fn in [
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 doctype_js = dict(doctype_js or {})
-# vibe_enter_key.js and vibe_item_alias.js for Stock Entry etc. load once, through app_include_js below
+# vibe_enter_pick.js and vibe_item_names.js load once, through app_include_js below
 for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
-# --- Alias panel, Stock Query, no tax on screens ---
+# --- The alias side panel is gone (owner's request): its script no longer loads on any form.
+# "Billed as" and the counter's names now come from vibe_item_names.js; aliases are found in the item dropdown. ---
+for _dt in list(doctype_js):
+    doctype_js[_dt] = [p for p in _vp_list(doctype_js[_dt]) if p != "public/js/vibe_item_alias.js"]
+
+# --- Stock Query, no tax on screens ---
 try:
     app_include_js
 except NameError:
@@ -70,9 +75,9 @@ except NameError:
     app_include_css = []
 app_include_js = _vp_add(
     app_include_js,
-    "/assets/sarkarneel531_erp/js/vibe_item_alias.js",
+    "/assets/sarkarneel531_erp/js/vibe_item_names.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query.js",
-    "/assets/sarkarneel531_erp/js/vibe_enter_key.js",
+    "/assets/sarkarneel531_erp/js/vibe_enter_pick.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",
     "/assets/sarkarneel531_erp/js/vibe_item_list_once.js",
@@ -151,5 +156,5 @@ doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.
 # --- ERPNext's own new-item pop-up (opened from item boxes on bills): unit box hidden, Main group locked and filled ---
 app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_item_quick_entry.js")
 
-# --- Item box on bills and orders: spaces, dashes, other special characters and capitals don't matter ---
+# --- Item box on bills and orders: spaces, dashes, other special characters, capitals don't matter; aliases find items ---
 app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_item_search.js")
