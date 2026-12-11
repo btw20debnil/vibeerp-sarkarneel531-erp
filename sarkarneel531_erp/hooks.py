@@ -140,3 +140,5 @@ doc_events.setdefault("Item Group", {})["on_update"] = _vp_add(
     doc_events.get("Item Group", {}).get("on_update"),
     "sarkarneel531_erp.vibe_parts.main_group.on_group_update",
 )
+# the item form shows it beside Item Group and fills it as soon as the group is picked
+doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.js")

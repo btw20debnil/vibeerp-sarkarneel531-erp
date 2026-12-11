@@ -14,18 +14,22 @@ CUSTOM_FIELDS: dict[str, list[dict]] = {
         {"fieldname": "difference_vs_expected_cash", "label": "Difference vs expected cash", "fieldtype": "Currency", "read_only": 1, "insert_after": "counted_cash_total"},
     ],
     "Item": [
+        # Item Group and Main group on one row: a section around them with a column between
+        {"fieldname": "vibe_group_row", "fieldtype": "Section Break", "insert_after": "custom_alias_search"},
+        {"fieldname": "vibe_group_col", "fieldtype": "Column Break", "insert_after": "item_group"},
         {
             "fieldname": "main_group",
             "label": "Main group",
             "fieldtype": "Link",
             "options": "Item Group",
-            "insert_after": "item_group",
-            "read_only": 1,
+            "insert_after": "vibe_group_col",
+            "read_only": 0,  # kept editable so it shows when empty; the form locks the box, the server fills it
             "in_list_view": 1,
             "in_standard_filter": 1,
             "search_index": 1,
-            "description": "The group above the item's group, filled by itself",
+            "description": "The group above the Item Group, filled by itself",
         },
+        {"fieldname": "vibe_group_row_end", "fieldtype": "Section Break", "insert_after": "main_group"},
     ],
 }
 
