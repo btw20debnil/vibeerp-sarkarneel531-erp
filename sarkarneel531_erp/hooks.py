@@ -44,7 +44,8 @@ for _dt, _ev, _fn in [
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
 # vibe_keys4.js, vibe_item_names2.js and vibe_stock_query2.js load once, through app_include_js below
-for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store2.js")]:
+for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store2.js"),
+                   ("Purchase Order", "public/js/vibe_purchase_store.js"), ("Purchase Invoice", "public/js/vibe_purchase_store.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # The Stock Query button and Alt+S on the bill forms come from vibe_stock_query2.js (app_include_js).
@@ -81,6 +82,13 @@ for _dt, _ev, _fn in [
     ("Item", "before_insert", "sarkarneel531_erp.vibe_parts.name_once.fill_item_name"),
 ]:
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
+
+# --- Purchases: a store user buys for their own store (set before the cost centre follows the warehouse, below) ---
+for _dt in ["Purchase Order", "Purchase Invoice"]:
+    doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
+        doc_events.get(_dt, {}).get("before_validate"),
+        "sarkarneel531_erp.vibe_parts.purchase_store.apply",
+    )
 
 # --- Store-wise profit: cost centre follows the store warehouse on every line ---
 for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice", "Purchase Receipt"]:
