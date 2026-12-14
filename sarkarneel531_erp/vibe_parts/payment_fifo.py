@@ -2,7 +2,8 @@
 
 A draft Payment Entry to a Supplier (Pay) or from a Customer (Receive) that has an amount and NO invoices picked gets the
 party's open invoices filled in, oldest first (by invoice date, then entry order), until the amount is used up. Whatever is
-left stays unallocated, as an advance. If anyone picked invoices by hand, nothing is touched. ERPNext does the posting."""
+left stays unallocated, as an advance. If anyone picked invoices by hand, nothing is touched. A payment made for a store
+(its cost centre is a store) clears only that store's purchase invoices. ERPNext does the posting."""
 
 import frappe
 from frappe.utils import flt
@@ -21,9 +22,12 @@ def apply(doc, method=None):
     if amount <= 0:
         return
     invoice_doctype, party_field = kind
+    filters = {party_field: doc.party, "company": doc.company, "docstatus": 1, "outstanding_amount": [">", 0], "is_return": 0}
+    if doc.payment_type == "Pay" and doc.get("cost_center"):
+        filters["cost_center"] = doc.cost_center
     open_invoices = frappe.get_all(
         invoice_doctype,
-        filters={party_field: doc.party, "company": doc.company, "docstatus": 1, "outstanding_amount": [">", 0], "is_return": 0},
+        filters=filters,
         fields=["name", "posting_date", "due_date", "grand_total", "outstanding_amount"],
         order_by="posting_date asc, creation asc",
     )

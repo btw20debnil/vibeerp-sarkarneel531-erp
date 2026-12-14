@@ -75,6 +75,9 @@ app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_n
 
 permission_query_conditions["Item Price"] = "sarkarneel531_erp.vibe_parts.cost_guard.item_price_conditions"
 has_permission["Item Price"] = "sarkarneel531_erp.vibe_parts.cost_guard.item_price_has_permission"
+# a store user sees only their own store's purchase invoices
+permission_query_conditions["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.invoice_conditions"
+has_permission["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.invoice_has_permission"
 for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),

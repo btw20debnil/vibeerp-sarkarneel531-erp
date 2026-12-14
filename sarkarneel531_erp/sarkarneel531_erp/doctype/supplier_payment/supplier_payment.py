@@ -1,6 +1,7 @@
 """Supplier Payment: the one small form a store person uses to pay a supplier (supplier name + amount).
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
 supplier's oldest invoices first (vibe_parts/payment_fifo.py). Cancelling it cancels that payment record.
+A store user's payment counts and clears only their own store's invoices; the owner's counts all of them.
 The amount can never be more than the supplier is owed (the open invoices): a typing mistake is refused with the
 amount due. ERPNext does all the posting. Nothing is written to the ledgers directly."""
 
@@ -18,13 +19,12 @@ def _company():
     return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
 
 
-def _owed(company, supplier):
-    """What the supplier is owed: the open amount of their submitted invoices."""
-    rows = frappe.get_all(
-        "Purchase Invoice",
-        filters={"supplier": supplier, "company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
-        pluck="outstanding_amount",
-    )
+def _owed(company, supplier, store=None):
+    """What the supplier is owed: the open amount of their submitted invoices (this store's only, for a store user)."""
+    filters = {"supplier": supplier, "company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]}
+    if store:
+        filters["cost_center"] = store
+    rows = frappe.get_all("Purchase Invoice", filters=filters, pluck="outstanding_amount")
     return flt(sum(rows))
 
 
@@ -40,7 +40,8 @@ class SupplierPayment(Document):
     def validate(self):
         if flt(self.amount) <= 0:
             frappe.throw(_("Type the amount paid."))
-        owed = _owed(_company(), self.supplier)
+        company = _company()
+        owed = _owed(company, self.supplier, user_store(company))
         money = {"fieldtype": "Currency"}
         if owed <= 0:
             frappe.throw(
