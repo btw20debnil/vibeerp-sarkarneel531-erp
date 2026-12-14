@@ -31,6 +31,9 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.item_alias.
 # last: the barcode box stays hidden on Sales Invoice and Purchase Invoice
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
+# the "accepted by" mark on a sales invoice a store has accepted (store B accepting store A's invoice)
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_transfer.setup')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_transfer.setup')
 
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
@@ -126,8 +129,12 @@ doctype_list_js["Item"] = _vp_add(
     "public/js/vibe_item_add_list.js",
 )
 
-# --- Pay Supplier button on the Purchase Invoice list ---
-doctype_list_js["Purchase Invoice"] = _vp_add(doctype_list_js.get("Purchase Invoice"), "public/js/vibe_pay_supplier_list.js")
+# --- Pay Supplier and Accept from Store buttons on the Purchase Invoice list ---
+doctype_list_js["Purchase Invoice"] = _vp_add(
+    doctype_list_js.get("Purchase Invoice"),
+    "public/js/vibe_pay_supplier_list.js",
+    "public/js/vibe_accept_store_list.js",
+)
 
 # --- Main group on Item ---
 doc_events.setdefault("Item", {})["validate"] = _vp_add(
