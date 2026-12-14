@@ -90,6 +90,12 @@ for _dt in ["Purchase Order", "Purchase Invoice"]:
         "sarkarneel531_erp.vibe_parts.purchase_store.apply",
     )
 
+# --- One lump-sum payment clears the oldest invoices first ---
+doc_events.setdefault("Payment Entry", {})["before_validate"] = _vp_add(
+    doc_events.get("Payment Entry", {}).get("before_validate"),
+    "sarkarneel531_erp.vibe_parts.payment_fifo.apply",
+)
+
 # --- Store-wise profit: cost centre follows the store warehouse on every line ---
 for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice", "Purchase Receipt"]:
     doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
