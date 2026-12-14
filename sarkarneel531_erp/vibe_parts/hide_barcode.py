@@ -1,9 +1,9 @@
-"""The barcode scan box is not used on invoices (Sales Invoice, Purchase Invoice): hidden. Runs after the main setup on
-every migrate, so nothing switches it back on."""
+"""The barcode scan box is not used on invoices or orders (Sales Invoice, Purchase Invoice, Purchase Order, Sales Order):
+hidden. Runs after the main setup on every migrate, so nothing switches it back on."""
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-INVOICES = ["Sales Invoice", "Purchase Invoice"]
+INVOICES = ["Sales Invoice", "Purchase Invoice", "Purchase Order", "Sales Order"]
 
 
 def apply():
