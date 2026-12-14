@@ -1,7 +1,8 @@
 """Supplier Payment: the one small form a store person uses to pay a supplier (supplier name + amount).
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
 supplier's oldest invoices first (vibe_parts/payment_fifo.py). Cancelling it cancels that payment record.
-ERPNext does all the posting. Nothing is written to the ledgers directly."""
+The amount can never be more than the supplier is owed (the open invoices): a typing mistake is refused with the
+amount due. ERPNext does all the posting. Nothing is written to the ledgers directly."""
 
 import frappe
 from frappe import _
@@ -11,6 +12,20 @@ from frappe.utils import flt
 from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
 
 PAYMENT = "Payment Entry"
+
+
+def _company():
+    return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+
+
+def _owed(company, supplier):
+    """What the supplier is owed: the open amount of their submitted invoices."""
+    rows = frappe.get_all(
+        "Purchase Invoice",
+        filters={"supplier": supplier, "company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
+        pluck="outstanding_amount",
+    )
+    return flt(sum(rows))
 
 
 def _mode_and_account(company, mode, store):
@@ -25,9 +40,23 @@ class SupplierPayment(Document):
     def validate(self):
         if flt(self.amount) <= 0:
             frappe.throw(_("Type the amount paid."))
+        owed = _owed(_company(), self.supplier)
+        money = {"fieldtype": "Currency"}
+        if owed <= 0:
+            frappe.throw(
+                _("Nothing is due to {0}: they have no open invoice.").format(self.supplier),
+                title=_("Nothing to pay"),
+            )
+        if flt(self.amount) > owed:
+            frappe.throw(
+                _("The amount due to {0} is {1}. You typed {2}. Enter {1} or less.").format(
+                    self.supplier, frappe.format_value(owed, money), frappe.format_value(self.amount, money)
+                ),
+                title=_("More than is due"),
+            )
 
     def on_submit(self):
-        company = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+        company = _company()
         store = user_store(company)
         mode, account = _mode_and_account(company, self.mode_of_payment, store)
         if not account:
