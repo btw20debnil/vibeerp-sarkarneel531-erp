@@ -2,8 +2,10 @@
 
 A draft Sales Invoice that is not a counter bill, not a return and not made from a Delivery Note gets:
 - Update Stock switched on, so the bill itself takes the goods out of stock (the plan's credit sale has no delivery step);
-- its store: the one already chosen on the bill, else the user's counter (POS Profile they are linked to), else the
-  user's default warehouse. With no store at all the bill is refused, so nothing posts to the general "Stores" location;
+- its store: a user who belongs to a store (linked to its counter / POS Profile, else their default warehouse) always
+  sells from that store: it is set by itself, on every line, whatever is typed. A user with no store (the owner) chooses
+  it in Source Warehouse, or it is the one on the lines. With no store at all the bill is refused, so nothing posts to
+  the general "Stores" location;
 - every line on that store, then the store's cost centre (store_cost_centre).
 ERPNext posts the stock and ledger entries itself on submit; nothing is written directly."""
 
@@ -53,11 +55,14 @@ def apply(doc, method=None):
     if not _applies(doc):
         return
     stores = _stores(doc.company)
-    store = doc.get("set_warehouse") if doc.get("set_warehouse") in stores else None
-    if not store:
-        on_lines = {r.warehouse for r in doc.items if r.get("warehouse") in stores}
-        store = on_lines.pop() if len(on_lines) == 1 else None
-    store = store or user_store(doc.company)
+    mine = user_store(doc.company)
+    if mine:
+        store = mine
+    else:
+        store = doc.get("set_warehouse") if doc.get("set_warehouse") in stores else None
+        if not store:
+            on_lines = {r.warehouse for r in doc.items if r.get("warehouse") in stores}
+            store = on_lines.pop() if len(on_lines) == 1 else None
     if not store:
         frappe.throw(
             _("Choose the store this bill is sold from in Source Warehouse (one of: {0}).").format(", ".join(sorted(stores))),
@@ -66,7 +71,7 @@ def apply(doc, method=None):
     doc.update_stock = 1
     doc.set_warehouse = store
     for row in doc.items:
-        if row.get("warehouse") not in stores:
+        if mine or row.get("warehouse") not in stores:
             row.warehouse = store
     set_store_cost_centre(doc)
 

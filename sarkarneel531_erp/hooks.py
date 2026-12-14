@@ -28,6 +28,9 @@ has_permission = {}
 
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.item_alias.setup', 'sarkarneel531_erp.vibe_parts.walk_in.setup')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.item_alias.setup', 'sarkarneel531_erp.vibe_parts.walk_in.setup')
+# last: the barcode box stays hidden on Sales Invoice and Purchase Invoice
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
 
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
@@ -41,7 +44,7 @@ for _dt, _ev, _fn in [
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
 # vibe_keys4.js, vibe_item_names2.js and vibe_stock_query2.js load once, through app_include_js below
-for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store.js")]:
+for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store2.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # The Stock Query button and Alt+S on the bill forms come from vibe_stock_query2.js (app_include_js).
