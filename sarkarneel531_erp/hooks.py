@@ -125,6 +125,9 @@ doctype_list_js["Item"] = _vp_add(
     "public/js/vibe_item_add_list.js",
 )
 
+# --- Pay Supplier button on the Purchase Invoice list ---
+doctype_list_js["Purchase Invoice"] = _vp_add(doctype_list_js.get("Purchase Invoice"), "public/js/vibe_pay_supplier_list.js")
+
 # --- Main group on Item ---
 doc_events.setdefault("Item", {})["validate"] = _vp_add(
     doc_events.get("Item", {}).get("validate"),
