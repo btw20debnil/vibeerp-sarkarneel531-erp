@@ -3,7 +3,9 @@
 A user linked to a store (user_store: the counter / POS Profile they belong to) can list and open only the Purchase
 Invoices whose cost centre is that store. A user with no store (the owner, managers) sees everything. A new invoice that
 has no cost centre yet is not blocked (the store is set when it is saved). The Pay Supplier amount and the oldest-first
-clearing for a store user also use only that store's invoices (supplier_payment.py, payment_fifo.py)."""
+clearing for a store user also use only that store's invoices (supplier_payment.py, payment_fifo.py).
+
+This Frappe treats a has_permission hook that returns None as REFUSED, so it must return True or False."""
 
 import frappe
 
@@ -24,11 +26,10 @@ def invoice_conditions(user=None):
     return f"`tab{DOCTYPE}`.`cost_center` = {frappe.db.escape(store)}"
 
 
-def invoice_has_permission(doc, user=None, permission_type=None):
+def invoice_has_permission(doc, ptype=None, user=None):
+    """True when allowed, False for another store's invoice."""
     user = user or frappe.session.user
     store = user_store(_company(), user)
     if not store or not doc.get("cost_center"):
-        return None
-    if doc.cost_center != store:
-        return False
-    return None
+        return True
+    return doc.cost_center == store
