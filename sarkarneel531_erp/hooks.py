@@ -31,7 +31,7 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.item_alias.
 # last: the barcode box stays hidden on Sales Invoice and Purchase Invoice
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
-# the "accepted by" mark on a sales invoice a store has accepted (store B accepting store A's invoice)
+# the "accepted by" mark and In transit / Received status on a store-to-store sales invoice
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_transfer.setup')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_transfer.setup')
 
@@ -113,6 +113,14 @@ doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",
 )
 
+# --- Store to store: In transit when sent, back to In transit if the accepting purchase invoice is cancelled ---
+doc_events["Sales Invoice"]["on_submit"] = _vp_add(
+    doc_events["Sales Invoice"].get("on_submit"), "sarkarneel531_erp.vibe_parts.store_transfer.mark_sent",
+)
+doc_events["Purchase Invoice"]["on_cancel"] = _vp_add(
+    doc_events["Purchase Invoice"].get("on_cancel"), "sarkarneel531_erp.vibe_parts.store_transfer.mark_back",
+)
+
 # --- Billed as is never empty ---
 for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
             "Purchase Order", "Purchase Receipt", "Purchase Invoice"]:
@@ -135,6 +143,9 @@ doctype_list_js["Purchase Invoice"] = _vp_add(
     "public/js/vibe_pay_supplier_list.js",
     "public/js/vibe_accept_store_list.js",
 )
+
+# --- In transit / Received on the Sales Invoice list ---
+doctype_list_js["Sales Invoice"] = _vp_add(doctype_list_js.get("Sales Invoice"), "public/js/vibe_transfer_status_list.js")
 
 # --- Main group on Item ---
 doc_events.setdefault("Item", {})["validate"] = _vp_add(

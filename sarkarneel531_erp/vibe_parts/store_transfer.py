@@ -1,11 +1,12 @@
 """Store B buys from Store A (goods in transit), as in the Procure to Pay sheet.
 
 Store A makes an ordinary sales invoice to a customer named like the receiving store ("Store B"); the goods leave
-Store A at once. They are "in transit" until Store B accepts the invoice: accepting makes and submits the purchase invoice
+Store A at once. They are "In transit" until Store B accepts the invoice: accepting makes and submits the purchase invoice
 from the supplier named like the sending store ("Store A") into the receiving store, so the stock arrives there and
-Store B owes Store A. No purchase order, no stock transfer entry. An accepted sales invoice is marked (custom_accepted_pi,
-plain text so the purchase invoice can still be cancelled) and leaves the waiting list; if its purchase invoice is
-cancelled it waits again. ERPNext does all the posting."""
+Store B owes Store A, and the sales invoice shows "Received". No purchase order, no stock transfer entry.
+The sales invoice carries custom_accepted_pi (the purchase invoice, plain text so it can still be cancelled) and
+custom_transfer_status (In transit / Received). If the purchase invoice is cancelled the sales invoice is In transit again
+and waits again. ERPNext does all the posting."""
 
 import json
 
@@ -26,7 +27,19 @@ CUSTOM_FIELD = {
             "no_copy": 1,
             "print_hide": 1,
             "insert_after": "customer",
-        }
+        },
+        {
+            "fieldname": "custom_transfer_status",
+            "label": "Store transfer",
+            "fieldtype": "Select",
+            "options": "\nIn transit\nReceived",
+            "read_only": 1,
+            "no_copy": 1,
+            "print_hide": 1,
+            "in_list_view": 0,
+            "in_standard_filter": 1,
+            "insert_after": "custom_accepted_pi",
+        },
     ]
 }
 
@@ -37,6 +50,11 @@ def setup():
     if old:
         frappe.delete_doc("Custom Field", old, force=True)
     create_custom_fields(CUSTOM_FIELD, update=True)
+    # invoices made before the status existed
+    for r in frappe.get_all("Sales Invoice", filters={"docstatus": 1, "is_return": 0, "custom_transfer_status": ["in", ["", None]]},
+                            fields=["name", "customer", "company", "set_warehouse", "custom_accepted_pi"]):
+        if _is_store_sale(r):
+            _status(r.name, r.custom_accepted_pi)
 
 
 def _company():
@@ -61,11 +79,35 @@ def _seller_warehouse(si):
     return frappe.db.get_value("Sales Invoice Item", {"parent": si.name}, "warehouse")
 
 
+def _is_store_sale(si):
+    """A sale from one store to another store (the customer is named like a store, and it is not the seller itself)."""
+    stores = {_short(s) for s in _stores(si.get("company") or _company())}
+    seller = _short(_seller_warehouse(si))
+    return si.get("customer") in stores and seller in stores and seller != si.get("customer")
+
+
+def _status(name, accepted_pi):
+    received = bool(accepted_pi) and frappe.db.get_value("Purchase Invoice", accepted_pi, "docstatus") == 1
+    frappe.db.set_value("Sales Invoice", name, "custom_transfer_status", "Received" if received else "In transit", update_modified=False)
+
+
+def mark_sent(doc, method=None):
+    """Sales Invoice on_submit: a sale to another store starts In transit."""
+    if not doc.get("is_return") and _is_store_sale(doc):
+        _status(doc.name, None)
+
+
+def mark_back(doc, method=None):
+    """Purchase Invoice on_cancel: the sales invoice it accepted is In transit again."""
+    for name in frappe.get_all("Sales Invoice", filters={"custom_accepted_pi": doc.name}, pluck="name"):
+        frappe.db.set_value("Sales Invoice", name, "custom_transfer_status", "In transit", update_modified=False)
+
+
 def _waiting(store, company):
     rows = frappe.get_all(
         "Sales Invoice",
         filters={"customer": _short(store), "company": company, "docstatus": 1, "is_return": 0},
-        fields=["name", "posting_date", "grand_total", "total_qty", "set_warehouse", "custom_accepted_pi"],
+        fields=["name", "customer", "company", "posting_date", "grand_total", "total_qty", "set_warehouse", "custom_accepted_pi"],
         order_by="posting_date asc, creation asc",
     )
     out = []
@@ -126,5 +168,6 @@ def accept(store: str, names: str):
         pi.insert()
         pi.submit()
         frappe.db.set_value("Sales Invoice", name, "custom_accepted_pi", pi.name, update_modified=False)
+        _status(name, pi.name)
         made.append({"sales_invoice": name, "purchase_invoice": pi.name})
     return made
