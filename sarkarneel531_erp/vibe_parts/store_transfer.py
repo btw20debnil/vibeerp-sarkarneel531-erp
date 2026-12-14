@@ -1,12 +1,13 @@
 """Store B buys from Store A (goods in transit), as in the Procure to Pay sheet.
 
+Only Store B gets stock this way, and Store B gets its stock only from Store A (RECEIVER / SENDER below).
 Store A makes an ordinary sales invoice to a customer named like the receiving store ("Store B"); the goods leave
 Store A at once. They are "In transit" until Store B accepts the invoice: accepting makes and submits the purchase invoice
 from the supplier named like the sending store ("Store A") into the receiving store, so the stock arrives there and
 Store B owes Store A, and the sales invoice shows "Received". No purchase order, no stock transfer entry.
 The sales invoice carries custom_accepted_pi (the purchase invoice, plain text so it can still be cancelled) and
 custom_transfer_status (In transit / Received). If the purchase invoice is cancelled the sales invoice is In transit again
-and waits again. ERPNext does all the posting."""
+and waits again. A purchase invoice or order into Store B from any other supplier is refused. ERPNext does all the posting."""
 
 import json
 
@@ -16,6 +17,9 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import flt, today
 
 from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores, user_store
+
+RECEIVER = "Store B - RGS"
+SENDER = "Store A"
 
 CUSTOM_FIELD = {
     "Sales Invoice": [
@@ -66,11 +70,23 @@ def _short(warehouse):
 
 
 def _check_store(store, company):
-    if store not in _stores(company):
-        frappe.throw(_("{0} is not a store.").format(store))
+    if store != RECEIVER:
+        frappe.throw(_("Only {0} accepts invoices from {1}.").format(_short(RECEIVER), SENDER))
     mine = user_store(company)
     if mine and mine != store:
         frappe.throw(_("You accept invoices for your own store only ({0}).").format(mine))
+
+
+def only_from_sender(doc, method=None):
+    """Purchase Invoice / Purchase Order before_validate: stock into Store B comes only from Store A."""
+    if doc.get("is_return") or doc.get("supplier") == SENDER:
+        return
+    warehouses = {r.get("warehouse") for r in doc.get("items") or []} | {doc.get("set_warehouse")}
+    if RECEIVER in warehouses:
+        frappe.throw(
+            _("{0} gets its stock only from {1}. Choose supplier {1}, or use Accept from Store.").format(_short(RECEIVER), SENDER),
+            title=_("Not allowed"),
+        )
 
 
 def _seller_warehouse(si):
@@ -104,6 +120,7 @@ def mark_back(doc, method=None):
 
 
 def _waiting(store, company):
+    """Store A's sales invoices to this store that have not been accepted (still in transit)."""
     rows = frappe.get_all(
         "Sales Invoice",
         filters={"customer": _short(store), "company": company, "docstatus": 1, "is_return": 0},
@@ -115,13 +132,15 @@ def _waiting(store, company):
         if r.custom_accepted_pi and frappe.db.get_value("Purchase Invoice", r.custom_accepted_pi, "docstatus") == 1:
             continue
         r["seller"] = _short(_seller_warehouse(r))
+        if r["seller"] != SENDER:
+            continue
         out.append(r)
     return out
 
 
 @frappe.whitelist(methods=["GET"])
 def pending(store: str):
-    """Sales invoices made to this store by another store and not yet accepted (the goods in transit)."""
+    """Sales invoices Store A made to this store and not yet accepted (the goods in transit)."""
     frappe.has_permission("Purchase Invoice", "create", throw=True)
     company = _company()
     _check_store(store, company)
@@ -129,6 +148,13 @@ def pending(store: str):
         {"name": r.name, "posting_date": str(r.posting_date), "seller": r.seller, "qty": r.total_qty, "total": r.grand_total}
         for r in _waiting(store, company)
     ]
+
+
+@frappe.whitelist(methods=["GET"])
+def can_accept(company: str | None = None):
+    """True when the person may use Accept from Store: the owner (no store of their own) or Store B's user."""
+    mine = user_store(company or _company())
+    return {"allowed": (not mine) or mine == RECEIVER, "store": RECEIVER}
 
 
 @frappe.whitelist(methods=["POST"])

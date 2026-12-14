@@ -1,0 +1,64 @@
+// Purchase Invoice list: "Accept from Store", for Store B only. Lists the sales invoices Store A made to Store B that are
+// not yet accepted (the goods in transit); the ones ticked become purchase invoices into Store B. Viberp.
+(() => {
+	const settings = (frappe.listview_settings["Purchase Invoice"] = frappe.listview_settings["Purchase Invoice"] || {});
+	const before = settings.onload;
+	const esc = frappe.utils.escape_html;
+
+	const open = (listview, store) => {
+		const d = new frappe.ui.Dialog({
+			title: __("Accept invoices from Store A"),
+			fields: [
+				{ fieldname: "store", fieldtype: "Data", label: __("Receiving store"), read_only: 1, default: store },
+				{ fieldname: "list", fieldtype: "HTML" },
+			],
+			primary_action_label: __("Accept selected"),
+			primary_action() {
+				const names = [...d.$wrapper.find(".vibe-accept:checked")].map((el) => el.value);
+				if (!names.length) return frappe.msgprint(__("Tick the invoices you are accepting."));
+				frappe.call({
+					method: "sarkarneel531_erp.vibe_parts.store_transfer.accept",
+					args: { store, names: JSON.stringify(names) },
+					freeze: true,
+					callback(r) {
+						d.hide();
+						const done = (r.message || []).map((x) => `${esc(x.sales_invoice)} → ${esc(x.purchase_invoice)}`).join("<br>");
+						frappe.msgprint({ title: __("Accepted"), indicator: "green", message: done });
+						listview.refresh();
+					},
+				});
+			},
+		});
+		d.show();
+		frappe.call({
+			method: "sarkarneel531_erp.vibe_parts.store_transfer.pending",
+			type: "GET",
+			args: { store },
+			callback(r) {
+				const rows = r.message || [];
+				d.fields_dict.list.$wrapper.html(rows.length
+					? `<table class="table table-bordered"><tr><th></th><th>${__("Invoice")}</th><th>${__("From")}</th><th>${__("Date")}</th>` +
+					  `<th class="text-right">${__("Qty")}</th><th class="text-right">${__("Amount")}</th></tr>` +
+					  rows.map((x) => `<tr><td><input type="checkbox" class="vibe-accept" value="${esc(x.name)}" checked></td><td>${esc(x.name)}</td>` +
+						`<td>${esc(x.seller)}</td><td>${esc(x.posting_date)}</td><td class="text-right">${format_number(x.qty)}</td>` +
+						`<td class="text-right">${format_currency(x.total)}</td></tr>`).join("") + "</table>"
+					: `<p class="text-muted">${__("No invoices waiting for this store.")}</p>`);
+			},
+		});
+	};
+
+	settings.onload = function (listview) {
+		if (typeof before === "function") before.call(this, listview);
+		if (!frappe.model.can_create("Purchase Invoice")) return;
+		frappe.call({
+			method: "sarkarneel531_erp.vibe_parts.store_transfer.can_accept",
+			type: "GET",
+			args: { company: frappe.defaults.get_user_default("Company") || (frappe.boot.sysdefaults || {}).company },
+			callback(r) {
+				const info = r.message || {};
+				if (!info.allowed) return;
+				listview.page.add_inner_button(__("Accept from Store"), () => open(listview, info.store));
+			},
+		});
+	};
+})();

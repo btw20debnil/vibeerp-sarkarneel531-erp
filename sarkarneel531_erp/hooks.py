@@ -88,10 +88,12 @@ for _dt, _ev, _fn in [
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
 # --- Purchases: a store user buys for their own store (set before the cost centre follows the warehouse, below) ---
+# then: stock into Store B comes only from Store A
 for _dt in ["Purchase Order", "Purchase Invoice"]:
     doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
         doc_events.get(_dt, {}).get("before_validate"),
         "sarkarneel531_erp.vibe_parts.purchase_store.apply",
+        "sarkarneel531_erp.vibe_parts.store_transfer.only_from_sender",
     )
 
 # --- One lump-sum payment clears the oldest invoices first ---
@@ -137,11 +139,11 @@ doctype_list_js["Item"] = _vp_add(
     "public/js/vibe_item_add_list.js",
 )
 
-# --- Pay Supplier and Accept from Store buttons on the Purchase Invoice list ---
+# --- Pay Supplier button, and Accept from Store (Store B only), on the Purchase Invoice list ---
 doctype_list_js["Purchase Invoice"] = _vp_add(
     doctype_list_js.get("Purchase Invoice"),
     "public/js/vibe_pay_supplier_list.js",
-    "public/js/vibe_accept_store_list.js",
+    "public/js/vibe_accept_store_list2.js",
 )
 
 # --- In transit / Received on the Sales Invoice list ---
