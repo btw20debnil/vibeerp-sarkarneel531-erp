@@ -58,6 +58,12 @@ PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Item", "is_fixed_asset", "allow_in_quick_entry", "0", "Check"),
 ]
 
+# Applied last, after setup_data.apply(), which switches the sales invoice line columns on and off by its own list:
+# the "per" (unit) column is not shown on the sales invoice lines (the unit is still on the line's own form).
+LAST_SETTERS: list[tuple[str, str, str, str, str]] = [
+    ("Sales Invoice Item", "uom", "in_list_view", "0", "Check"),
+]
+
 RECEIPT = "Receipt 80mm"
 
 
@@ -98,4 +104,5 @@ def after_migrate():
     supplier_simple.apply()  # supplier form: only the name (after the tax hiding, so it has the last word)
     main_group.backfill()  # items made before the Main group field get theirs
     _counter_receipt()
+    _apply_setters(LAST_SETTERS)  # last, so nothing above switches the column back on
     frappe.db.commit()
