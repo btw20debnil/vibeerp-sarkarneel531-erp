@@ -153,6 +153,10 @@ doctype_list_js["Item"] = _vp_add(
     "public/js/vibe_item_add_list.js",
 )
 
+# --- Import customers / Import suppliers buttons (the same file serves both lists) ---
+doctype_list_js["Customer"] = _vp_add(doctype_list_js.get("Customer"), "public/js/vibe_party_import_list.js")
+doctype_list_js["Supplier"] = _vp_add(doctype_list_js.get("Supplier"), "public/js/vibe_party_import_list.js")
+
 # --- Pay Supplier button, and Accept from Store (Store B only), on the Purchase Invoice list ---
 doctype_list_js["Purchase Invoice"] = _vp_add(
     doctype_list_js.get("Purchase Invoice"),
