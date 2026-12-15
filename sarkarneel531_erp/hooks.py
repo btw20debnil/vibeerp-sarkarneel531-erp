@@ -74,6 +74,8 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_item_quick_entry.js",
     "/assets/sarkarneel531_erp/js/vibe_item_search.js",
     "/assets/sarkarneel531_erp/js/vibe_alias_lines5.js",
+    # the small corner pop-ups: only Saved, Submitted, Cancelled, errors and warnings stay
+    "/assets/sarkarneel531_erp/js/vibe_quiet_alerts.js",
 )
 app_include_css = _vp_add(app_include_css, "/assets/sarkarneel531_erp/css/vibe_no_tax.css")
 
