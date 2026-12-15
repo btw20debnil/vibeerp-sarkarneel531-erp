@@ -2,10 +2,11 @@
 
 A credit sale (desk Sales Invoice) made from Store C takes the stock out of Store C and counts the sale and its cost in
 Store C's profit (the line cost centres stay Store C), but the amount the customer owes is posted in Store A's ledger
-under the same customer: the invoice's own cost centre is Store A, and its remarks say "Sold at Store C" so the
-ledger entry names the store. Store A's own sales, Store B's sales, sales to another store (the In transit flow),
-counter bills and returns are left alone. It runs again when the invoice is submitted, because the store cost centre
-step runs then too and would put the invoice back on Store C. ERPNext does the posting."""
+under the same customer: the invoice's own cost centre is Store A, its remarks say "Sold at Store C", and its Store
+column (the ledger's Store dimension) says Store C, so the ledger entry names the store. Store A's own sales, Store B's
+sales, sales to another store (the In transit flow), counter bills and returns keep their own books (they only get the
+Store column filled with the store that sold). It runs again when the invoice is submitted, because the store cost
+centre step runs then too and would put the invoice back on Store C. ERPNext does the posting."""
 
 import frappe
 from frappe import _
@@ -32,6 +33,8 @@ def apply(doc, method=None):
         return
     stores = _stores(doc.company)
     store = doc.get("set_warehouse")
+    if store in stores and doc.meta.has_field("store"):
+        doc.store = store
     if store not in LEDGER_FOR or LEDGER_STORE not in stores:
         return
     if doc.get("customer") in {_short(s) for s in stores}:

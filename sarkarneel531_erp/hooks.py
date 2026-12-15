@@ -34,6 +34,9 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.hide_barcod
 # the "accepted by" mark and In transit / Received status on a store-to-store sales invoice
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_transfer.setup')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_transfer.setup')
+# the Store column (accounting dimension) in the General Ledger
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_dimension.setup')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_dimension.setup')
 
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
@@ -114,7 +117,7 @@ for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice",
     )
 
 # --- Credit sale: stock leaves the user's store, profit counts there; then what a Store C customer owes
-#     is kept in Store A's ledger (the invoice says "Sold at Store C") ---
+#     is kept in Store A's ledger (the invoice says "Sold at Store C", and its Store column too) ---
 doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     doc_events["Sales Invoice"]["before_validate"],
     "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",

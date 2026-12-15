@@ -2,9 +2,9 @@
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
 customer's oldest sales invoices first (vibe_parts/payment_fifo.py), Store A and Store C sales together, with no
 picking by hand. The cash goes into Store A's cash. Cancelling it cancels that payment record.
-When another store (Store C) sends the cash to Store A, "Cash sent by store" names it and Store A's ledger entry for
-that customer says so ("Cash sent by Store C"): the payment record is marked as having its own remark, otherwise
-ERPNext writes its own wording over it.
+When another store (Store C) sends the cash to Store A, "Cash sent by store" names it: Store A's ledger entry for
+that customer says so in its remark ("Cash sent by Store C", the payment record is marked as having its own remark,
+otherwise ERPNext writes its own wording over it) and in the ledger's Store column.
 The amount can never be more than the customer owes: a typing mistake is refused with the amount due.
 A store login of another store cannot enter it. Paying for the customer named like a store ("Store B") is how Store A
 records the cash Store B hands over. ERPNext does all the posting. Nothing is written to the ledgers directly."""
@@ -92,6 +92,8 @@ class CustomerPayment(Document):
         if self.from_store:
             pe.custom_remarks = 1
             pe.remarks = _("Cash sent by {0}. Received through Customer Payment {1}").format(self.from_store.split(" - ")[0], self.name)
+            if pe.meta.has_field("store"):
+                pe.store = self.from_store
         pe.insert(ignore_permissions=True)
         money = {"fieldtype": "Currency"}
         lines = [f"{r.reference_name}: {frappe.format_value(r.allocated_amount, money)}" for r in pe.references]
