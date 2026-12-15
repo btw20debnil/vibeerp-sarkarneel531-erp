@@ -82,6 +82,9 @@ has_permission["Item Price"] = "sarkarneel531_erp.vibe_parts.cost_guard.item_pri
 # a store user sees only their own store's purchase invoices
 permission_query_conditions["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.invoice_conditions"
 has_permission["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.invoice_has_permission"
+# and Store B / Store C users only their own store's sales invoices (Store A and managers see all)
+permission_query_conditions["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invoice_conditions"
+has_permission["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invoice_has_permission"
 for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
@@ -116,7 +119,7 @@ for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice",
         "sarkarneel531_erp.vibe_parts.store_cost_centre.set_store_cost_centre",
     )
 
-# --- Credit sale: stock leaves the user's store, profit counts there; then what a Store C customer owes
+# --- Credit sale: stock leaves the user's store, profit counts there; then what a Store B / Store C customer owes
 #     is kept in Store A's ledger (the invoice says "Sold at Store C", and its Store column too) ---
 doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     doc_events["Sales Invoice"]["before_validate"],
