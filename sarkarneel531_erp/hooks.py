@@ -49,7 +49,8 @@ for _dt, _ev, _fn in [
 # vibe_keys4.js, vibe_item_names2.js and vibe_stock_query2.js load once, through app_include_js below
 for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store2.js"),
                    ("Purchase Order", "public/js/vibe_purchase_store.js"), ("Purchase Invoice", "public/js/vibe_purchase_store.js"),
-                   ("Supplier Payment", "public/js/vibe_supplier_payment2.js")]:
+                   ("Supplier Payment", "public/js/vibe_supplier_payment2.js"),
+                   ("Customer Payment", "public/js/vibe_customer_payment.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # The Stock Query button and Alt+S on the bill forms come from vibe_stock_query2.js (app_include_js).
@@ -151,8 +152,12 @@ doctype_list_js["Purchase Invoice"] = _vp_add(
     "public/js/vibe_accept_store_list2.js",
 )
 
-# --- In transit / Received on the Sales Invoice list ---
-doctype_list_js["Sales Invoice"] = _vp_add(doctype_list_js.get("Sales Invoice"), "public/js/vibe_transfer_status_list.js")
+# --- In transit / Received, and the Receive Payment button, on the Sales Invoice list ---
+doctype_list_js["Sales Invoice"] = _vp_add(
+    doctype_list_js.get("Sales Invoice"),
+    "public/js/vibe_transfer_status_list.js",
+    "public/js/vibe_receive_payment_list.js",
+)
 
 # --- Main group on Item ---
 doc_events.setdefault("Item", {})["validate"] = _vp_add(

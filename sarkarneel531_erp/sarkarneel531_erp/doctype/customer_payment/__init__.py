@@ -1,0 +1,1 @@
+# Customer Payment doctype
