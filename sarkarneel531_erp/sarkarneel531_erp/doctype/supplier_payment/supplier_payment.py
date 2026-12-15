@@ -2,6 +2,8 @@
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
 supplier's oldest invoices first (vibe_parts/payment_fifo.py). Cancelling it cancels that payment record.
 A store user's payment counts and clears only their own store's invoices; the owner's counts all of them.
+The payment is posted on the paying store's books and cash: the user's store, or, for the owner, the one store the
+supplier's open invoices belong to (if they belong to several stores, the general cash and no store is used).
 The amount can never be more than the supplier is owed (the open invoices): a typing mistake is refused with the
 amount due. ERPNext does all the posting. Nothing is written to the ledgers directly."""
 
@@ -10,7 +12,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
+from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores, user_store
 
 PAYMENT = "Payment Entry"
 
@@ -19,13 +21,27 @@ def _company():
     return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
 
 
-def _owed(company, supplier, store=None):
-    """What the supplier is owed: the open amount of their submitted invoices (this store's only, for a store user)."""
+def _open_filters(company, supplier, store=None):
     filters = {"supplier": supplier, "company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]}
     if store:
         filters["cost_center"] = store
-    rows = frappe.get_all("Purchase Invoice", filters=filters, pluck="outstanding_amount")
+    return filters
+
+
+def _owed(company, supplier, store=None):
+    """What the supplier is owed: the open amount of their submitted invoices (this store's only, for a store user)."""
+    rows = frappe.get_all("Purchase Invoice", filters=_open_filters(company, supplier, store), pluck="outstanding_amount")
     return flt(sum(rows))
+
+
+def _paying_store(company, supplier):
+    """The user's store; for the owner, the one store the supplier's open invoices belong to (else none)."""
+    mine = user_store(company)
+    if mine:
+        return mine
+    centres = set(frappe.get_all("Purchase Invoice", filters=_open_filters(company, supplier), pluck="cost_center"))
+    stores = _stores(company)
+    return centres.pop() if len(centres) == 1 and next(iter(centres)) in stores else None
 
 
 def _mode_and_account(company, mode, store):
@@ -58,7 +74,7 @@ class SupplierPayment(Document):
 
     def on_submit(self):
         company = _company()
-        store = user_store(company)
+        store = _paying_store(company, self.supplier)
         mode, account = _mode_and_account(company, self.mode_of_payment, store)
         if not account:
             frappe.throw(_("No cash account is set for {0}.").format(mode))
