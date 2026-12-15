@@ -112,10 +112,12 @@ for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice",
         "sarkarneel531_erp.vibe_parts.store_cost_centre.set_store_cost_centre",
     )
 
-# --- Credit sale: stock leaves the user's store, profit counts there ---
+# --- Credit sale: stock leaves the user's store, profit counts there; then what a Store C customer owes
+#     is kept in Store A's ledger (the invoice says "Sold at Store C") ---
 doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     doc_events["Sales Invoice"]["before_validate"],
     "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",
+    "sarkarneel531_erp.vibe_parts.customer_ledger_store.apply",
 )
 
 # --- Store to store: In transit when sent, back to In transit if the accepting purchase invoice is cancelled ---
