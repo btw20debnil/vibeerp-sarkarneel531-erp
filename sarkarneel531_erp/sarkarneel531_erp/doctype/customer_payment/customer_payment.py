@@ -2,6 +2,9 @@
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
 customer's oldest sales invoices first (vibe_parts/payment_fifo.py), Store A and Store C sales together, with no
 picking by hand. The cash goes into Store A's cash. Cancelling it cancels that payment record.
+When another store (Store C) sends the cash to Store A, "Cash sent by store" names it and Store A's ledger entry for
+that customer says so ("Cash sent by Store C"): the payment record is marked as having its own remark, otherwise
+ERPNext writes its own wording over it.
 The amount can never be more than the customer owes: a typing mistake is refused with the amount due.
 A store login of another store cannot enter it. Paying for the customer named like a store ("Store B") is how Store A
 records the cash Store B hands over. ERPNext does all the posting. Nothing is written to the ledgers directly."""
@@ -11,7 +14,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
+from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores, user_store
 from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE
 
 PAYMENT = "Payment Entry"
@@ -48,6 +51,8 @@ class CustomerPayment(Document):
                 _("Customer payments are entered at {0}.").format(LEDGER_STORE.split(" - ")[0]),
                 title=_("Not your store"),
             )
+        if self.from_store and (self.from_store not in _stores(company) or self.from_store == LEDGER_STORE):
+            frappe.throw(_("Cash sent by store must be another store, like Store C."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Type the amount received."))
         owed = _owed(company, self.customer)
@@ -84,7 +89,9 @@ class CustomerPayment(Document):
         pe.paid_amount = self.amount
         pe.received_amount = self.amount
         pe.cost_center = LEDGER_STORE
-        pe.remarks = _("Received through Customer Payment {0}").format(self.name)
+        if self.from_store:
+            pe.custom_remarks = 1
+            pe.remarks = _("Cash sent by {0}. Received through Customer Payment {1}").format(self.from_store.split(" - ")[0], self.name)
         pe.insert(ignore_permissions=True)
         money = {"fieldtype": "Currency"}
         lines = [f"{r.reference_name}: {frappe.format_value(r.allocated_amount, money)}" for r in pe.references]
