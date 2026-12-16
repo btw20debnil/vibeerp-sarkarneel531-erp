@@ -40,6 +40,9 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_dimen
 # the "Only for store" field on a Customer and "Sold only at store" on an Item Group
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_masters.setup')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_masters.setup')
+# the inter-store entry fields on a Journal Entry; then the entries for credit invoices made before they existed
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.inter_store.setup', 'sarkarneel531_erp.vibe_parts.inter_store_backfill.setup')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store.setup', 'sarkarneel531_erp.vibe_parts.inter_store_backfill.setup')
 
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
@@ -197,17 +200,26 @@ doc_events.setdefault("Item Group", {})["on_update"] = _vp_add(
 )
 doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.js")
 
-# --- Store B keeps its own customers apart from the shared list (Store A, Store C); a product line can be kept for one
-#     store. Store A, the owner and managers see everything. ---
+# --- Customers are one common list for every store; a customer can be marked for one store, and a product line can be
+#     kept for one store. Store A, the owner and managers see everything. ---
 permission_query_conditions["Customer"] = "sarkarneel531_erp.vibe_parts.store_masters.customer_conditions"
 has_permission["Customer"] = "sarkarneel531_erp.vibe_parts.store_masters.customer_has_permission"
-doc_events.setdefault("Customer", {})["before_validate"] = _vp_add(
-    doc_events.get("Customer", {}).get("before_validate"),
-    "sarkarneel531_erp.vibe_parts.store_masters.set_customer_store",
-)
 for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
             "Purchase Order", "Purchase Receipt", "Purchase Invoice"]:
     doc_events.setdefault(_dt, {})["validate"] = _vp_add(
         doc_events.get(_dt, {}).get("validate"),
         "sarkarneel531_erp.vibe_parts.store_masters.check_items",
     )
+
+# --- Inter-store entries: a Store B / Store C credit invoice or credit note makes one linked entry by itself (due from
+#     Store A in the store's books, payable to the store in Store A's); cancelling the invoice cancels it; only an
+#     Accounts Manager can cancel such an entry by hand ---
+doc_events["Sales Invoice"]["on_submit"] = _vp_add(
+    doc_events["Sales Invoice"].get("on_submit"), "sarkarneel531_erp.vibe_parts.inter_store.on_invoice_submit",
+)
+doc_events["Sales Invoice"]["on_cancel"] = _vp_add(
+    doc_events["Sales Invoice"].get("on_cancel"), "sarkarneel531_erp.vibe_parts.inter_store.on_invoice_cancel",
+)
+doc_events.setdefault("Journal Entry", {})["before_cancel"] = _vp_add(
+    doc_events.get("Journal Entry", {}).get("before_cancel"), "sarkarneel531_erp.vibe_parts.inter_store.guard_cancel",
+)

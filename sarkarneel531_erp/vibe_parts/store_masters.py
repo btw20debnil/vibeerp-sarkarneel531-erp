@@ -1,13 +1,15 @@
-"""Store B keeps its own customers; Store C (or any store) can keep its own product lines.
+"""Customers stay one common list for every store; a customer can still be marked for one store, and a product line can
+be kept for one store.
 
-Customers: the field "Only for store" on a Customer. A customer with it empty is shared (Store A and Store C use the
-one list). A Store B login sees only the customers marked Store B (its own walk-in customer is one) and never the shared
-list; a Store C login sees the shared customers and its own, not Store B's. Store A, the owner and managers (users with
-no store) see every customer. A customer made by a Store B login is marked Store B by itself.
+Customers: the field "Only for store" on a Customer. Empty (the usual case) means the customer is shared by every
+store: Store A, Store B and Store C bill the same customer, whose dues are all kept in Store A's ledger (see
+customer_ledger_store.py and inter_store.py). A customer marked for a store (like a store's own walk-in customer) is seen
+only by that store's logins; the shared customers are seen by all. Store A, the owner and managers (users with no store)
+see every customer.
 
 Product lines: the field "Sold only at store" on an Item Group. Items of such a group can be picked and billed only by
 logins of that store (and by Store A and the owner). The item box leaves them out for other stores, and a bill that
-still carries one is refused. A group with the field empty is for every store, as now.
+still carries one is refused. A group with the field empty is for every store.
 
 Same convention as the other scopes: has_permission must return True or False, never None."""
 
@@ -20,8 +22,6 @@ from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE
 from sarkarneel531_erp.vibe_parts.sales_scope import _company
 
 FIELD = "custom_only_for_store"
-# the store whose customers are kept apart from the shared list
-OWN_ONLY = {"Store B - RGS"}
 
 
 def _my_store(user=None):
@@ -35,32 +35,16 @@ def customer_conditions(user=None):
     store = _my_store(user)
     if not store:
         return ""
-    s = frappe.db.escape(store)
-    if store in OWN_ONLY:
-        return f"`tabCustomer`.`{FIELD}` = {s}"
-    return f"ifnull(`tabCustomer`.`{FIELD}`, '') in ('', {s})"
+    return f"ifnull(`tabCustomer`.`{FIELD}`, '') in ('', {frappe.db.escape(store)})"
 
 
 def customer_has_permission(doc, ptype=None, user=None):
-    """True when allowed, False for a customer kept for another store."""
+    """True when allowed, False for a customer marked for another store."""
     store = _my_store(user)
     if not store:
         return True
     mark = doc.get(FIELD)
-    if doc.is_new() and not mark:
-        return True  # marked by set_customer_store when saved
-    if store in OWN_ONLY:
-        return mark == store
     return not mark or mark == store
-
-
-def set_customer_store(doc, method=None):
-    """A new customer made by a Store B login belongs to Store B."""
-    if not doc.is_new() or doc.get(FIELD):
-        return
-    store = _my_store()
-    if store in OWN_ONLY:
-        doc.set(FIELD, store)
 
 
 # --- product lines -------------------------------------------------------------------------------------------------
@@ -101,7 +85,7 @@ def setup():
                     "fieldtype": "Link",
                     "options": "Warehouse",
                     "insert_after": "customer_group",
-                    "description": "Leave empty for a customer shared by Store A and Store C. Store B keeps its own customers.",
+                    "description": "Leave empty: every store bills this customer. Set it only for a store's own walk-in customer.",
                 }
             ],
             "Item Group": [
