@@ -1,8 +1,10 @@
 """Stock query (Viberp): an item's quantity in every warehouse, asked from any voucher. Quantities only, never cost or value.
+A Store B or Store C login is shown only their own store's warehouse (stock_scope.py); Store A and managers see all.
 find() lets the dialog search by name or other name (symbols and capitals ignored)."""
 import frappe
 
 from sarkarneel531_erp.vibe_parts.item_search import _matches, _norm
+from sarkarneel531_erp.vibe_parts.stock_scope import my_warehouse
 
 
 def _check():
@@ -13,7 +15,11 @@ def _check():
 @frappe.whitelist()
 def stock(item_code: str):
     _check()
-    rows = frappe.get_all("Bin", filters={"item_code": item_code}, fields=["warehouse", "actual_qty", "reserved_qty"], order_by="warehouse asc")
+    filters = {"item_code": item_code}
+    own = my_warehouse()
+    if own:
+        filters["warehouse"] = own
+    rows = frappe.get_all("Bin", filters=filters, fields=["warehouse", "actual_qty", "reserved_qty"], order_by="warehouse asc")
     return {"uom": frappe.db.get_value("Item", item_code, "stock_uom"), "rows": rows}
 
 

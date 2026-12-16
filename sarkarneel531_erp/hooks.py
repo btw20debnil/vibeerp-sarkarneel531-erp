@@ -89,6 +89,9 @@ has_permission["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.i
 # and Store B / Store C users only their own store's sales invoices (Store A and managers see all)
 permission_query_conditions["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invoice_conditions"
 has_permission["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invoice_has_permission"
+# and only their own store's stock quantities (the Bin list; the Alt+S Stock Query follows the same rule)
+permission_query_conditions["Bin"] = "sarkarneel531_erp.vibe_parts.stock_scope.bin_conditions"
+has_permission["Bin"] = "sarkarneel531_erp.vibe_parts.stock_scope.bin_has_permission"
 for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
@@ -130,6 +133,13 @@ doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",
     "sarkarneel531_erp.vibe_parts.customer_ledger_store.apply",
 )
+
+# --- One credit limit for a customer across all stores: the block message names the limit, what is owed and the stores ---
+for _dt in ["Sales Invoice", "Sales Order"]:
+    doc_events.setdefault(_dt, {})["before_submit"] = _vp_add(
+        doc_events.get(_dt, {}).get("before_submit"),
+        "sarkarneel531_erp.vibe_parts.credit_limit_message.check",
+    )
 
 # --- Store to store: In transit when sent, back to In transit if the accepting purchase invoice is cancelled ---
 doc_events["Sales Invoice"]["on_submit"] = _vp_add(
