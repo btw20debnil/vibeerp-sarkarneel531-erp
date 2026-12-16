@@ -98,6 +98,9 @@ has_permission["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invo
 # and only their own store's stock quantities (the Bin list; the Alt+S Stock Query follows the same rule)
 permission_query_conditions["Bin"] = "sarkarneel531_erp.vibe_parts.stock_scope.bin_conditions"
 has_permission["Bin"] = "sarkarneel531_erp.vibe_parts.stock_scope.bin_has_permission"
+# and only the journal entries that have a row on their own store (the transfer entry, not Store A's matching one)
+permission_query_conditions["Journal Entry"] = "sarkarneel531_erp.vibe_parts.journal_scope.entry_conditions"
+has_permission["Journal Entry"] = "sarkarneel531_erp.vibe_parts.journal_scope.entry_has_permission"
 for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
@@ -211,8 +214,8 @@ for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS I
         "sarkarneel531_erp.vibe_parts.store_masters.check_items",
     )
 
-# --- Inter-store entries: a Store B / Store C credit invoice or credit note makes one linked entry by itself (due from
-#     Store A in the store's books, payable to the store in Store A's); cancelling the invoice cancels it; only an
+# --- Inter-store entries: a Store C credit invoice or credit note makes two linked entries by itself (one in the store:
+#     due from Store A; one in Store A: payable to the store); cancelling the invoice cancels them; only an
 #     Accounts Manager can cancel such an entry by hand ---
 doc_events["Sales Invoice"]["on_submit"] = _vp_add(
     doc_events["Sales Invoice"].get("on_submit"), "sarkarneel531_erp.vibe_parts.inter_store.on_invoice_submit",
