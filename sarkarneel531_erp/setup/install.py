@@ -60,8 +60,11 @@ PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
 
 # Applied last, after setup_data.apply(), which switches the sales invoice line columns on and off by its own list:
 # the "per" (unit) column is not shown on the sales invoice lines (the unit is still on the line's own form).
+# The Purchase Order items table has no "Required By" column: only the column goes, the field stays on the line's
+# own form and is still filled in by ERPNext, so a purchase order saves as before.
 LAST_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Sales Invoice Item", "uom", "in_list_view", "0", "Check"),
+    ("Purchase Order Item", "schedule_date", "in_list_view", "0", "Check"),
 ]
 
 RECEIPT = "Receipt 80mm"
