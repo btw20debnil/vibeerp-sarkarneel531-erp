@@ -4,6 +4,7 @@
 // A small sheet loads at once and its summary shows straight away. A big sheet runs in the background: the bar says
 // when it is still waiting to start, and after WAIT_MS without a start the screen says the background jobs are stopped
 // (a running worker picks a job up within seconds). If the job starts later anyway, the bar comes back by itself.
+// A login limited to one item group (Store C) uploads into that group; names that belong to another store are listed.
 // Viberp.
 (() => {
 	const settings = (frappe.listview_settings["Item"] = frappe.listview_settings["Item"] || {});
@@ -34,6 +35,7 @@
 		rows += `<tr><td>${__("Aliases added to existing items")}</td><td class="text-right">${fmt(r.aliases_added)}</td></tr>`;
 		let html = `<table class="table table-bordered" style="max-width:460px">${rows}</table>`;
 		if (r.unknown_groups?.length) html += `<p><b>${__("Groups not in the ERP (items put in the default group):")}</b></p>${list(r.unknown_groups)}`;
+		if (r.other_store?.length) html += `<p><b>${__("Already in another store's items (not added, the name can exist only once):")}</b></p>${list(r.other_store)}`;
 		if (r.unknown_units?.length) html += `<p><b>${__("Units not in the ERP (items given the default unit):")}</b></p>${list(r.unknown_units)}`;
 		if (imp && imp.failed) {
 			html += `<p>${__("See why each one failed in the import log:")} <a href="/app/data-import/${encodeURIComponent(r.data_import)}">${esc(r.data_import)}</a></p>`;
