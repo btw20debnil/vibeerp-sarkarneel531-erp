@@ -10,7 +10,7 @@ True or False, never None."""
 import frappe
 
 from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
-from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE
+from sarkarneel531_erp.vibe_parts.customer_ledger_store import ledger_store
 
 DOCTYPE = "Sales Invoice"
 
@@ -21,7 +21,7 @@ def _company():
 
 def _my_store(user):
     store = user_store(_company(), user)
-    return None if (not store or store == LEDGER_STORE) else store
+    return None if (not store or store == ledger_store()) else store
 
 
 def invoice_conditions(user=None):

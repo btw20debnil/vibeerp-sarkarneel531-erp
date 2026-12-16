@@ -1,4 +1,5 @@
-"""Customer Payment: the one small form for money a customer pays (customer name + amount), entered at Store A.
+"""Customer Payment: the one small form for money a customer pays (customer name + amount), entered at Store A
+(always in Store A's company).
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
 customer's oldest sales invoices first (vibe_parts/payment_fifo.py), Store A and Store C sales together, with no
 picking by hand. The cash goes into Store A's cash. Cancelling it cancels that payment record.
@@ -14,29 +15,35 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import flt
 
-from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores, user_store
-from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE
+from sarkarneel531_erp.vibe_parts.company_stores import head_company, store_name
+from sarkarneel531_erp.vibe_parts.customer_ledger_store import ledger_for, ledger_store
+from sarkarneel531_erp.vibe_parts.inter_store import open_transfers
 
 PAYMENT = "Payment Entry"
 
 
 def _company():
-    return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+    """Customer payments are always entered in the head company (Store A's books)."""
+    head = head_company()
+    if not head:
+        frappe.throw(_("No company is set as the head store."), title=_("Which store?"))
+    return head
 
 
 def _owed(company, customer):
-    """What the customer owes: the open amount of their submitted sales invoices (every store's)."""
+    """What the customer owes in Store A's books: the open amount of their sales invoices plus of the transfer entries
+    that moved Store C's credit sales to Store A."""
     rows = frappe.get_all(
         "Sales Invoice",
         filters={"customer": customer, "company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
         pluck="outstanding_amount",
     )
-    return flt(sum(rows))
+    return flt(sum(rows)) + flt(sum(e.open for e in open_transfers(company, customer)))
 
 
 def _mode_and_account(company, mode):
     if not mode:
-        short = LEDGER_STORE.split(" - ")[0]
+        short = store_name(head_company())
         mode = f"Cash {short}" if frappe.db.exists("Mode of Payment", f"Cash {short}") else "Cash"
     account = frappe.db.get_value("Mode of Payment Account", {"parent": mode, "company": company}, "default_account")
     return mode, account or frappe.get_cached_value("Company", company, "default_cash_account")
@@ -45,13 +52,13 @@ def _mode_and_account(company, mode):
 class CustomerPayment(Document):
     def validate(self):
         company = _company()
-        mine = user_store(company)
-        if mine and mine != LEDGER_STORE:
+        mine = frappe.defaults.get_user_default("Company")
+        if mine and mine != company:
             frappe.throw(
-                _("Customer payments are entered at {0}.").format(LEDGER_STORE.split(" - ")[0]),
+                _("Customer payments are entered at {0}.").format(store_name(company)),
                 title=_("Not your store"),
             )
-        if self.from_store and (self.from_store not in _stores(company) or self.from_store == LEDGER_STORE):
+        if self.from_store and self.from_store not in ledger_for():
             frappe.throw(_("Cash sent by store must be another store, like Store C."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Type the amount received."))
@@ -88,7 +95,7 @@ class CustomerPayment(Document):
         pe.paid_to = account
         pe.paid_amount = self.amount
         pe.received_amount = self.amount
-        pe.cost_center = LEDGER_STORE
+        pe.cost_center = ledger_store()
         if self.from_store:
             pe.custom_remarks = 1
             pe.remarks = _("Cash sent by {0}. Received through Customer Payment {1}").format(self.from_store.split(" - ")[0], self.name)

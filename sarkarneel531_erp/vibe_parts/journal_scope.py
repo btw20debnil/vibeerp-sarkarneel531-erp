@@ -10,7 +10,7 @@ This Frappe treats a has_permission hook that returns None as REFUSED, so it mus
 import frappe
 
 from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
-from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE
+from sarkarneel531_erp.vibe_parts.customer_ledger_store import ledger_store
 
 
 def _company():
@@ -19,7 +19,7 @@ def _company():
 
 def _store(user):
     store = user_store(_company(), user)
-    return None if (not store or store == LEDGER_STORE) else store
+    return None if (not store or store == ledger_store()) else store
 
 
 def entry_conditions(user=None):

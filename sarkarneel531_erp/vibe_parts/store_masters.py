@@ -18,7 +18,7 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
-from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE
+from sarkarneel531_erp.vibe_parts.customer_ledger_store import ledger_store
 from sarkarneel531_erp.vibe_parts.sales_scope import _company
 
 FIELD = "custom_only_for_store"
@@ -27,7 +27,7 @@ FIELD = "custom_only_for_store"
 def _my_store(user=None):
     """The store a login is limited to, or None for Store A, the owner and managers."""
     store = user_store(_company(), user or frappe.session.user)
-    return None if (not store or store == LEDGER_STORE) else store
+    return None if (not store or store == ledger_store()) else store
 
 
 # --- customers -----------------------------------------------------------------------------------------------------

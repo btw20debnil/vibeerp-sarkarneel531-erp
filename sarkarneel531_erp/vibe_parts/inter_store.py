@@ -1,19 +1,20 @@
-"""Inter-store entries: a Store B or Store C credit sale is moved to Store A by two linked entries, Tally style.
+"""Inter-store entries: a Branch company's (Store C) credit sale is moved to the head company (Store A) by two entries.
 
-One company, stores are cost centres. A Store B / Store C credit invoice is booked in the selling store's books first
-(Customer debit, Sales credit). When it is submitted, two journal entries are made by themselves:
+Every store is its own company with its own books (company_stores.py). A Store C credit invoice is booked in Store C's
+books first (Customer debit, Sales credit). When it is submitted, two journal entries are made by themselves, one in each
+company:
 
-    entry in the selling store    Debit  "Store A Current Account"   Credit  Customer      (the store now has "due from Store A")
-    entry in Store A              Debit  Customer                    Credit  "Store C Current Account" (or Store B)
+    entry in Store C (Branch)   Debit  "Store A Current Account"   Credit  Customer, naming the invoice
+    entry in Store A (Head)     Debit  Customer, no invoice named   Credit  "Store C Current Account"
 
-so the selling store shows no customer dues, only the amount due from Store A, and Store A shows the customer owing it and
-the same amount payable to the store until Store A settles it (Inter-Store Settlement). Both customer rows name the
-invoice, so the invoice stays open (its balance is not changed) and Store A's receipt still clears it. A credit note posts
-the reverse, naming the invoice it returns. One pair per source invoice: a retry or a second submit makes no second one;
-cancelling the invoice cancels both entries. The entries carry the invoice number in "Source invoice" and "Transfer
-entry" says which side it is. Only an Accounts Manager or System Manager can cancel such an entry by hand. ERPNext makes
-all the postings; nothing is written to the ledgers directly. The three accounts (Store A / B / C Current Account) are
-ordinary accounts of the company, made as data."""
+Store C then shows no customer dues, only the amount due from Store A, and the invoice shows Paid (the entry settles
+it). Store A shows the customer owing it, on its own journal entry, and the same amount payable to Store C until Store A
+settles it (Inter-Store Settlement). ERPNext cannot name another company's invoice, so Store A's entry carries the invoice
+number in "Source invoice" instead. A credit note posts the reverse: Store A's reversal is set against Store A's own
+transfer entry. One pair per source invoice: a retry or a second submit makes no second one; cancelling the invoice
+cancels both entries. "Transfer entry" says which side an entry is. Only an Accounts Manager or System Manager can cancel
+such an entry by hand. ERPNext makes all the postings; nothing is written to the ledgers directly. The Current Accounts
+are ordinary accounts of each company, made as data."""
 
 import frappe
 from frappe import _
@@ -21,20 +22,21 @@ from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.query_builder.functions import Sum
 from frappe.utils import flt
 
-from sarkarneel531_erp.vibe_parts.customer_ledger_store import LEDGER_STORE, _short, transfer_store
+from sarkarneel531_erp.vibe_parts.company_stores import head_company, store_name, store_of
+from sarkarneel531_erp.vibe_parts.customer_ledger_store import transfer_store
 
 SOURCE = "custom_source_invoice"
 SETTLEMENT = "custom_inter_store_settlement"
 LEG = "custom_transfer_leg"
-STORE_SIDE, LEDGER_SIDE = "Selling store", "Store A"
+STORE_SIDE, LEDGER_SIDE = "Selling store", "Store A"  # saved values of the Transfer entry field
 ALLOWED = {"Accounts Manager", "System Manager"}
 # set while the invoice or settlement itself cancels its own entries
 _CANCELLING = {"on": False}
 
 
-def current_account(company, store):
-    """The store's Current Account (named "Store C Current Account - RGS" for Store C)."""
-    account_name = f"{_short(store)} Current Account"
+def current_account(company, other_company):
+    """The account in `company` that stands for `other_company`'s store ("Store C Current Account - RGS" in the head)."""
+    account_name = f"{store_name(other_company)} Current Account"
     name = frappe.db.get_value("Account", {"account_name": account_name, "company": company, "is_group": 0}, "name")
     if not name:
         frappe.throw(
@@ -45,8 +47,8 @@ def current_account(company, store):
 
 
 def post(company, posting_date, remark, rows, marks):
-    """One balanced journal entry. rows: (account, store, debit, credit[, extra row values]); the store is both the cost
-    centre and the Store."""
+    """One balanced journal entry in `company`. rows: (account, store, debit, credit[, extra row values]); the store is
+    both the cost centre and the Store."""
     entry = frappe.new_doc("Journal Entry")
     entry.update({"voucher_type": "Journal Entry", "company": company, "posting_date": posting_date, "user_remark": remark})
     entry.update(marks)
@@ -65,7 +67,7 @@ def post(company, posting_date, remark, rows, marks):
 
 
 def cancel_linked(field, value):
-    """Cancel the submitted journal entries made for this source document."""
+    """Cancel the submitted journal entries made for this source document (in any company)."""
     for name in frappe.get_all("Journal Entry", filters={field: value, "docstatus": 1}, pluck="name"):
         entry = frappe.get_doc("Journal Entry", name)
         entry.flags.ignore_permissions = True
@@ -95,10 +97,16 @@ def _receivable(doc):
 
 def on_invoice_submit(doc, method=None):
     store = transfer_store(doc)
-    if not store:
+    head = head_company()
+    if not store or not head:
         return
-    if doc.get("is_return") and not frappe.db.exists("Journal Entry", {SOURCE: doc.return_against, "docstatus": 1}):
-        return  # the sale it returns was never moved to Store A
+    original_head_entry = None
+    if doc.get("is_return"):
+        original_head_entry = frappe.db.get_value(
+            "Journal Entry", {SOURCE: doc.return_against, LEG: LEDGER_SIDE, "docstatus": 1}, "name"
+        )
+        if not original_head_entry:
+            return  # the sale it returns was never moved to Store A
     amount = _receivable(doc)
     if not flt(amount):
         return
@@ -110,29 +118,40 @@ def on_invoice_submit(doc, method=None):
     def credit(account, where, extra=None):
         return (account, where, 0, amt, extra or {}) if forward else (account, where, amt, 0, extra or {})
 
-    # a credit note names the invoice it returns: ERPNext keeps the open amount on that invoice
+    party = {"party_type": "Customer", "party": doc.customer}
+    # Store C's entry names the invoice it settles (the original invoice for a credit note): ERPNext keeps the open
+    # amount of that invoice right. Store A's entry cannot name another company's invoice; its reversal is set against
+    # Store A's own transfer entry instead.
     named = doc.return_against if doc.get("is_return") else doc.name
-    customer = {"party_type": "Customer", "party": doc.customer, "reference_type": "Sales Invoice", "reference_name": named}
-    store_a, store_x, debtors = current_account(doc.company, LEDGER_STORE), current_account(doc.company, store), doc.debit_to
-    short_store, short_a = _short(store), _short(LEDGER_STORE)
+    branch_party = dict(party, reference_type="Sales Invoice", reference_name=named)
+    head_party = dict(party)
+    if original_head_entry:
+        head_party.update(reference_type="Journal Entry", reference_name=original_head_entry)
+    head_store = store_of(head)
+    store_a, store_x = current_account(doc.company, head), current_account(head, doc.company)
+    debtors = doc.debit_to
+    head_debtors = frappe.get_cached_value("Company", head, "default_receivable_account")
+    short_store, short_a = store_name(doc.company), store_name(head)
     entries = {
         STORE_SIDE: (
+            doc.company,
             _("Transfer entry in {0} for {1} (customer {2}): {3} now owes the amount, {0} is due from {3}.").format(
                 short_store, doc.name, doc.customer, short_a
             ),
-            [debit(store_a, store), credit(debtors, store, customer)],
+            [debit(store_a, store), credit(debtors, store, branch_party)],
         ),
         LEDGER_SIDE: (
+            head,
             _("Matching entry in {3} for {1} (customer {2}): the customer owes {3}, which owes {0}.").format(
                 short_store, doc.name, doc.customer, short_a
             ),
-            [debit(debtors, LEDGER_STORE, customer), credit(store_x, LEDGER_STORE)],
+            [debit(head_debtors, head_store, head_party), credit(store_x, head_store)],
         ),
     }
-    for leg, (remark, rows) in entries.items():
+    for leg, (company, remark, rows) in entries.items():
         if frappe.db.exists("Journal Entry", {SOURCE: doc.name, LEG: leg, "docstatus": 1}):
             continue  # one entry per side per source invoice
-        post(doc.company, doc.posting_date, remark, rows, {SOURCE: doc.name, LEG: leg})
+        post(company, doc.posting_date, remark, rows, {SOURCE: doc.name, LEG: leg})
 
 
 def on_invoice_cancel(doc, method=None):
@@ -152,25 +171,50 @@ def guard_cancel(doc, method=None):
     )
 
 
-def due_from_store(company, store):
-    """What the store is owed by Store A: its Store A Current Account, debit less credit, on the store's own cost centre."""
+def due_from_store(branch_company):
+    """What the Branch company is owed by Store A: its Store A Current Account, debit less credit."""
+    head = head_company()
     gl = frappe.qb.DocType("GL Entry")
     debit, credit = (
         frappe.qb.from_(gl)
         .select(Sum(gl.debit), Sum(gl.credit))
-        .where((gl.account == current_account(company, LEDGER_STORE)) & (gl.cost_center == store) & (gl.is_cancelled == 0))
+        .where((gl.account == current_account(branch_company, head)) & (gl.is_cancelled == 0))
         .run()[0]
     )
     return flt(debit) - flt(credit)
 
 
+def open_transfers(company, customer=None):
+    """Open amounts on the head company's transfer entries: [{name, source, posting_date, creation, open}], oldest first,
+    for one customer or (no customer given) for all. Read from the Payment Ledger, the same place ERPNext reads an
+    invoice's open amount from."""
+    return frappe.db.sql(
+        """
+        select je.name, je.custom_source_invoice as source, je.posting_date, je.creation, sum(ple.amount) as open
+        from `tabPayment Ledger Entry` ple
+        join `tabJournal Entry` je on je.name = ple.against_voucher_no
+        where ple.against_voucher_type = 'Journal Entry' and ple.party_type = 'Customer'
+          and (%(customer)s is null or ple.party = %(customer)s)
+          and ple.company = %(company)s and ple.delinked = 0 and ifnull(je.custom_source_invoice, '') != ''
+        group by je.name, je.custom_source_invoice, je.posting_date, je.creation
+        having sum(ple.amount) > 0.005
+        order by je.posting_date, je.creation
+        """,
+        {"company": company, "customer": customer},
+        as_dict=True,
+    )
+
+
 def setup():
+    from sarkarneel531_erp.vibe_parts import company_stores
+
+    company_stores.setup()  # the Store name / Store role fields on Company
     marks = {"no_copy": 1, "read_only": 1, "print_hide": 1, "fieldtype": "Data"}
     create_custom_fields(
         {
             "Journal Entry": [
                 dict(marks, fieldname=SOURCE, label="Source invoice", insert_after="user_remark",
-                     description="The Store B / Store C invoice this inter-store entry was made for."),
+                     description="The Store C invoice this inter-store entry was made for."),
                 dict(marks, fieldname=LEG, label="Transfer entry", insert_after=SOURCE,
                      description="Which side of the transfer this entry is: in the selling store, or in Store A."),
                 dict(marks, fieldname=SETTLEMENT, label="Inter-store settlement", insert_after=LEG,

@@ -1,0 +1,65 @@
+"""Which company is which store. Each store is its own company (its own books). Two fields on Company say how, so no
+company or store name is written in code:
+
+    Store name   "Store A", "Store C" ... (the name used in "Store A Current Account" and in the store's warehouse)
+    Store role   Head: the company that keeps the customers' dues (Store A).
+                 Branch: a company whose credit sales move to the head company (Store C).
+                 Empty: a company outside this rule (Store B until its own rules are set up).
+
+A store's warehouse and cost centre are named "<Store name> - <company abbreviation>"."""
+
+import frappe
+from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+NAME_FIELD = "custom_store_name"
+ROLE_FIELD = "custom_store_role"
+HEAD, BRANCH = "Head", "Branch"
+
+
+def head_company():
+    return frappe.db.get_value("Company", {ROLE_FIELD: HEAD}, "name")
+
+
+def branch_companies():
+    if not head_company():
+        return []
+    return frappe.get_all("Company", filters={ROLE_FIELD: BRANCH}, pluck="name", order_by="name")
+
+
+def is_branch(company):
+    return bool(company) and bool(head_company()) and frappe.db.get_value("Company", company, ROLE_FIELD) == BRANCH
+
+
+def store_name(company):
+    """"Store C" for the company that is Store C."""
+    return frappe.db.get_value("Company", company, NAME_FIELD) or ""
+
+
+def store_of(company):
+    """The company's store warehouse (also its cost centre), e.g. "Store C - RGP"; None when it has none."""
+    name = store_name(company) if company else ""
+    if not name:
+        return None
+    full = f"{name} - {frappe.get_cached_value('Company', company, 'abbr')}"
+    return full if frappe.db.exists("Warehouse", full) else None
+
+
+def company_of_store(warehouse):
+    return frappe.db.get_value("Warehouse", warehouse, "company") if warehouse else None
+
+
+def setup():
+    create_custom_fields(
+        {
+            "Company": [
+                {"fieldname": "custom_store_section", "fieldtype": "Section Break", "label": "Store", "insert_after": "company_name"},
+                {"fieldname": NAME_FIELD, "fieldtype": "Data", "label": "Store name", "insert_after": "custom_store_section",
+                 "description": "Like Store A. The company's store warehouse and cost centre are named Store A - ABBR."},
+                {"fieldname": ROLE_FIELD, "fieldtype": "Select", "label": "Store role", "options": f"\n{HEAD}\n{BRANCH}",
+                 "insert_after": NAME_FIELD,
+                 "description": "Head keeps the customers' dues. Branch moves its credit sales to the Head. Empty: not in this rule."},
+            ]
+        },
+        update=True,
+    )
+    frappe.clear_cache(doctype="Company")
