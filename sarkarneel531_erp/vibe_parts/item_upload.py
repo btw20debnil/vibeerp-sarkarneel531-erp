@@ -23,11 +23,11 @@ Two kinds of sheet are read:
    Missing groups are made (main group as a group, its sub groups under it). Only Excel keeps bold and italic,
    so a CSV of this list is refused with a message to upload the Excel file.
 
-A login limited to one item group (Store C: "Store C Items", by a User Permission) uploads into that group only: its
-groups are made under it, a sheet group whose name already belongs to another store's tree puts those items straight
-into the login's own group (no name is changed), and an item whose name already exists under another store is left
-alone and listed ("other_store"), because one item name can exist once. Such a login needs only the right to create
-items, not to import data. Viberp."""
+A login limited to one item group (Store C: the main group "MD", by a User Permission) uploads into that group's tree
+only: groups from the sheet are made under it (the sheet's own main group MD is that group), a sheet group whose name
+already belongs to another store's tree puts those items straight into the login's own group (no name is changed), and
+an item whose name already exists under another store is left alone and listed ("other_store"), because one item name
+can exist once. Such a login needs only the right to create items, not to import data. Viberp."""
 import csv
 import io
 from urllib.parse import urlparse
@@ -240,7 +240,8 @@ def _by_case(doctype):
 
 def _ensure_groups(wanted, out, home=None, mine=None):
     """Make the item groups a Tally list layout names: each main group as a group under All Item Groups,
-    each sub group under its main group. Groups already in the ERP (any letter case) are used as they are."""
+    each sub group under its main group. Groups already in the ERP (any letter case) are used as they are.
+    `mine` (the login's own group tree, a set) grows with every group made here."""
     pairs = list(dict.fromkeys((d.get("parent_group"), d["group"]) for d in wanted.values() if d.get("layout") and d["group"]))
     if not pairs:
         return
@@ -260,6 +261,8 @@ def _ensure_groups(wanted, out, home=None, mine=None):
         doc = frappe.get_doc({"doctype": "Item Group", "item_group_name": name, "parent_item_group": parent,
                               "is_group": is_group}).insert()
         groups[name.casefold()] = doc.name
+        if mine is not None:
+            mine.add(doc.name)
         out["groups_added"] += 1
         return doc.name
 

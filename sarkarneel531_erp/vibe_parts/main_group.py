@@ -34,15 +34,22 @@ def _refresh(groups: list[str]):
         q.run()
 
 
+def _below(group: str) -> list[str]:
+    """The group and every group under it, found by walking the parent links (the tree's own left/right numbers are
+    not brought up to date yet when a group has just been moved)."""
+    found, queue = [group], [group]
+    while queue:
+        kids = frappe.get_all("Item Group", filters={"parent_item_group": ["in", queue]}, pluck="name")
+        queue = [k for k in kids if k not in found]
+        found += queue
+    return found
+
+
 def on_group_update(doc, method=None):
     """A group moved under another parent: its items, and those of the groups below it, follow."""
     if not doc.has_value_changed("parent_item_group"):
         return
-    lft, rgt = frappe.db.get_value("Item Group", doc.name, ["lft", "rgt"]) or (None, None)
-    if lft is None:
-        return
-    below = frappe.get_all("Item Group", filters={"lft": [">=", lft], "rgt": ["<=", rgt]}, pluck="name")
-    _refresh(below or [doc.name])
+    _refresh(_below(doc.name))
 
 
 def backfill():
