@@ -26,8 +26,8 @@ app_include_css = []
 permission_query_conditions = {}
 has_permission = {}
 
-after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.item_alias.setup', 'sarkarneel531_erp.vibe_parts.walk_in.setup')
-after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.item_alias.setup', 'sarkarneel531_erp.vibe_parts.walk_in.setup')
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.item_alias.setup')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.item_alias.setup')
 # last: the barcode box stays hidden on Sales Invoice and Purchase Invoice
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.hide_barcode.apply')
