@@ -49,11 +49,14 @@ def _mode_and_account(company, mode):
     return mode, account or frappe.get_cached_value("Company", company, "default_cash_account")
 
 
+from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+
 class CustomerPayment(Document):
     def validate(self):
         company = _company()
-        mine = frappe.defaults.get_user_default("Company")
-        if mine and mine != company:
+        mine = user_company()
+        if mine and mine != company and not self.flags.from_store_payment:
             frappe.throw(
                 _("Customer payments are entered at {0}.").format(store_name(company)),
                 title=_("Not your store"),

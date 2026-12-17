@@ -16,6 +16,19 @@ ROLE_FIELD = "custom_store_role"
 HEAD, BRANCH = "Head", "Branch"
 
 
+def user_company(user=None):
+    """The company a login works in: its default Company User Permission, else its only one, else the site default.
+    (Frappe's own "default company" is not set from a User Permission here, so a Store B login fell back to Store A.)"""
+    from frappe.core.doctype.user_permission.user_permission import get_user_permissions
+
+    user = user or frappe.session.user
+    perms = get_user_permissions(user).get("Company") or []
+    default = [p.get("doc") for p in perms if p.get("is_default")]
+    names = {p.get("doc") for p in perms}
+    mine = default[0] if default else (next(iter(names)) if len(names) == 1 else None)
+    return mine or frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+
+
 def head_company():
     return frappe.db.get_value("Company", {ROLE_FIELD: HEAD}, "name")
 
@@ -63,3 +76,12 @@ def setup():
         update=True,
     )
     frappe.clear_cache(doctype="Company")
+
+
+@frappe.whitelist(methods=["GET"])
+def my_companies():
+    """Read-only: the login's own company and how many companies it may see (for the list screens' default Company filter)."""
+    from frappe.core.doctype.user_permission.user_permission import get_user_permissions
+
+    n = len({p.get("doc") for p in get_user_permissions(frappe.session.user).get("Company") or []})
+    return {"company": user_company(), "count": n}

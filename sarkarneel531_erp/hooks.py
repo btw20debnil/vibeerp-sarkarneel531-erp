@@ -226,3 +226,32 @@ doc_events["Sales Invoice"]["on_cancel"] = _vp_add(
 doc_events.setdefault("Journal Entry", {})["before_cancel"] = _vp_add(
     doc_events.get("Journal Entry", {}).get("before_cancel"), "sarkarneel531_erp.vibe_parts.inter_store.guard_cancel",
 )
+
+# --- Store admins: a Store B / Store C admin makes and sees only their own store's users ---
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_admin.setup')
+permission_query_conditions["User"] = "sarkarneel531_erp.vibe_parts.store_admin.user_conditions"
+has_permission["User"] = "sarkarneel531_erp.vibe_parts.store_admin.user_has_permission"
+for _ev, _fn in [("validate", "sarkarneel531_erp.vibe_parts.store_admin.check_roles"),
+                 ("after_insert", "sarkarneel531_erp.vibe_parts.store_admin.copy_limits")]:
+    doc_events.setdefault("User", {})[_ev] = _vp_add(doc_events.get("User", {}).get(_ev), _fn)
+
+# --- Suppliers: a Store B / Store C login adds any supplier but sees only its own store's; Store A sees all ---
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.supplier_scope.setup')
+permission_query_conditions["Supplier"] = "sarkarneel531_erp.vibe_parts.supplier_scope.supplier_conditions"
+has_permission["Supplier"] = "sarkarneel531_erp.vibe_parts.supplier_scope.supplier_has_permission"
+doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get("Supplier", {}).get("before_insert"),
+                                                                 "sarkarneel531_erp.vibe_parts.supplier_scope.mark_store")
+
+# --- A list of bills opens on the login's own company (Store A can switch the Company filter to see the others) ---
+for _dt in ["Purchase Invoice", "Sales Invoice", "Purchase Order", "Sales Order", "Journal Entry", "Payment Entry",
+            "Stock Entry", "Delivery Note", "Purchase Receipt"]:
+    doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_default_company_list.js")
+
+# --- Store B's payment to Store A is offered to Store A to receive (its Receive Payment shows it, amount can be changed) ---
+for _ev in ["on_submit", "on_cancel"]:
+    doc_events.setdefault("Customer Payment", {})[_ev] = _vp_add(doc_events.get("Customer Payment", {}).get(_ev),
+                                                                 "sarkarneel531_erp.vibe_parts.store_payment.on_receive")
+permission_query_conditions["Customer Payment"] = "sarkarneel531_erp.vibe_parts.store_payment.customer_payment_conditions"
+
+# --- The full Item form saves without an alias (an empty alias row is dropped before the check) ---
+doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_item_blank_alias.js")

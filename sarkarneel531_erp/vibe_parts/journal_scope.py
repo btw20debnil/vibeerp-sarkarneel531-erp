@@ -14,7 +14,9 @@ from sarkarneel531_erp.vibe_parts.customer_ledger_store import ledger_store
 
 
 def _company():
-    return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    return user_company()
 
 
 def _store(user):

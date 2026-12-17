@@ -1,0 +1,92 @@
+"""Store admins (RG Spare). A Store admin (Store B or Store C) makes and manages the users of their own store, and sees no
+one else. Store A's owner is a System Manager and sees and does everything, so nothing here limits that login.
+
+- A Store admin sees only the users they made, and themselves.
+- A Store admin can give a new user only a role that is marked "Store admin can give" on the Role and that the
+  admin also holds. So a Store B admin, who has no Item Manager, cannot hand it out, and nobody can hand out
+  System Manager or Store Admin.
+- A user made by a Store admin gets a copy of that admin's User Permissions (company, item, customer and supplier
+  groups), so the new user sees only the same store. A System Manager can do the same for a new user by picking
+  "Copy store limits from" (an existing store admin). Viberp."""
+import frappe
+from frappe import _
+
+STORE_ADMIN = "Store Admin"
+GRANT_FIELD = "custom_store_grantable"
+COPY_FIELD = "custom_copy_limits_from"
+
+
+def setup():
+    from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+
+    create_custom_fields(
+        {
+            "Role": [{"fieldname": GRANT_FIELD, "fieldtype": "Check", "label": "Store admin can give", "insert_after": "disabled",
+                      "description": "A Store admin may give this role to the users they make (only if they hold it themselves)."}],
+            "User": [{"fieldname": COPY_FIELD, "fieldtype": "Link", "options": "User", "label": "Copy store limits from",
+                      "insert_after": "enabled",
+                      "description": "New user only: gets the same store limits (User Permissions) as this user."}],
+        },
+        update=True,
+    )
+    frappe.clear_cache(doctype="Role")
+    frappe.clear_cache(doctype="User")
+
+
+def is_store_admin(user=None):
+    """A Store admin who is not also a System Manager."""
+    roles = set(frappe.get_roles(user or frappe.session.user))
+    return STORE_ADMIN in roles and "System Manager" not in roles
+
+
+def user_conditions(user=None):
+    user = user or frappe.session.user
+    if not is_store_admin(user):
+        return ""
+    return f"(`tabUser`.owner = {frappe.db.escape(user)} or `tabUser`.name = {frappe.db.escape(user)})"
+
+
+def user_has_permission(doc, ptype=None, user=None):
+    """True when allowed, False when not (this Frappe treats None as refused)."""
+    user = user or frappe.session.user
+    if not is_store_admin(user):
+        return True
+    if doc.get("__islocal") or not doc.get("creation"):  # a new user being made
+        return True
+    return doc.get("name") == user or doc.get("owner") == user
+
+
+def check_roles(doc, method=None):
+    """User validate: a Store admin may add only the roles marked "Store admin can give" that they hold themselves."""
+    actor = frappe.session.user
+    if not is_store_admin(actor):
+        return
+    before = set()
+    old = doc.get_doc_before_save()
+    if old:
+        before = {r.role for r in old.get("roles") or []}
+    now = {r.role for r in doc.get("roles") or []}
+    allowed = set(frappe.get_all("Role", filters={GRANT_FIELD: 1, "disabled": 0}, pluck="name")) & set(frappe.get_roles(actor))
+    extra = sorted(now - before - allowed)
+    if extra:
+        frappe.throw(
+            _("You cannot give the role {0}. You can give: {1}.").format(", ".join(extra), ", ".join(sorted(allowed)) or _("none")),
+            title=_("Role not allowed"),
+        )
+    if doc.is_new():
+        doc.user_type = "System User"
+        doc.send_welcome_email = 0
+
+
+def copy_limits(doc, method=None):
+    """User after_insert: the new user gets the same User Permissions as the Store admin who made them
+    (or as the user picked in "Copy store limits from")."""
+    actor = frappe.session.user
+    source = actor if is_store_admin(actor) else doc.get(COPY_FIELD)
+    if not source or source == doc.name:
+        return
+    for p in frappe.get_all(
+        "User Permission", filters={"user": source},
+        fields=["allow", "for_value", "is_default", "apply_to_all_doctypes", "applicable_for", "hide_descendants"],
+    ):
+        frappe.get_doc({"doctype": "User Permission", "user": doc.name, **p}).insert(ignore_permissions=True)

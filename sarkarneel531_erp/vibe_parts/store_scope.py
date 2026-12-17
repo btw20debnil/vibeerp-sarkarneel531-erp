@@ -10,17 +10,26 @@ This Frappe treats a has_permission hook that returns None as REFUSED, so it mus
 import frappe
 
 from sarkarneel531_erp.vibe_parts.credit_sale_store import user_store
+from sarkarneel531_erp.vibe_parts.customer_ledger_store import ledger_store
 
 DOCTYPE = "Purchase Invoice"
 
 
 def _company():
-    return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    return user_company()
+
+
+def _my_store(user):
+    """The store a login is limited to, or None for Store A (the head store), the owner and managers."""
+    store = user_store(_company(), user)
+    return None if (not store or store == ledger_store()) else store
 
 
 def invoice_conditions(user=None):
     user = user or frappe.session.user
-    store = user_store(_company(), user)
+    store = _my_store(user)
     if not store:
         return ""
     return f"`tab{DOCTYPE}`.`cost_center` = {frappe.db.escape(store)}"
@@ -29,7 +38,7 @@ def invoice_conditions(user=None):
 def invoice_has_permission(doc, ptype=None, user=None):
     """True when allowed, False for another store's invoice."""
     user = user or frappe.session.user
-    store = user_store(_company(), user)
+    store = _my_store(user)
     if not store or not doc.get("cost_center"):
         return True
     return doc.cost_center == store

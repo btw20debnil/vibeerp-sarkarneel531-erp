@@ -18,7 +18,9 @@ PAYMENT = "Payment Entry"
 
 
 def _company():
-    return frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    return user_company()
 
 
 def _open_filters(company, supplier, store=None):
@@ -98,7 +100,16 @@ class SupplierPayment(Document):
             lines.append(_("Not against any invoice (kept as advance): {0}").format(frappe.format_value(pe.unallocated_amount, money)))
         pe.submit()
         self.db_set({"payment_entry": pe.name, "result": "\n".join(lines) or _("No open invoices: the whole amount is kept as advance.")})
+        from sarkarneel531_erp.vibe_parts.store_payment import make_draft
+
+        try:
+            make_draft(self, company)
+        except Exception:  # the store's own payment is never blocked by the offer made to Store A
+            frappe.log_error(title="Store payment offer for Store A failed")
 
     def on_cancel(self):
+        from sarkarneel531_erp.vibe_parts.store_payment import drop_draft
+
+        drop_draft(self)
         if self.payment_entry and frappe.db.get_value(PAYMENT, self.payment_entry, "docstatus") == 1:
             frappe.get_doc(PAYMENT, self.payment_entry).cancel()

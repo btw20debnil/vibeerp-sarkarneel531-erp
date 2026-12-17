@@ -4,17 +4,90 @@
  "creation": "2026-12-15 00:00:00.000000",
  "doctype": "DocType",
  "engine": "InnoDB",
- "field_order": ["naming_series", "customer", "amount", "payment_date", "from_store", "mode_of_payment", "result_section", "result", "payment_entry"],
+ "field_order": [
+  "naming_series",
+  "customer",
+  "amount",
+  "payment_date",
+  "from_store",
+  "mode_of_payment",
+  "result_section",
+  "result",
+  "payment_entry",
+  "store_payment"
+ ],
  "fields": [
-  {"fieldname": "naming_series", "fieldtype": "Select", "label": "Series", "options": "CPAY-.YYYY.-", "default": "CPAY-.YYYY.-", "hidden": 1, "reqd": 1},
-  {"fieldname": "customer", "fieldtype": "Link", "label": "Customer Name", "options": "Customer", "reqd": 1, "in_list_view": 1},
-  {"fieldname": "amount", "fieldtype": "Currency", "label": "Amount Received", "reqd": 1, "in_list_view": 1},
-  {"fieldname": "payment_date", "fieldtype": "Date", "label": "Date", "default": "Today", "reqd": 1},
-  {"fieldname": "from_store", "fieldtype": "Link", "label": "Cash sent by store", "options": "Warehouse", "description": "Only when another store (Store C) sent this cash to Store A"},
-  {"fieldname": "mode_of_payment", "fieldtype": "Link", "label": "Received by", "options": "Mode of Payment", "description": "Leave empty: Store A's cash is used"},
-  {"fieldname": "result_section", "fieldtype": "Section Break", "label": "What this payment cleared"},
-  {"fieldname": "result", "fieldtype": "Small Text", "label": "Invoices cleared (oldest first)", "read_only": 1},
-  {"fieldname": "payment_entry", "fieldtype": "Link", "label": "Payment Entry", "options": "Payment Entry", "read_only": 1}
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Series",
+   "options": "CPAY-.YYYY.-",
+   "default": "CPAY-.YYYY.-",
+   "hidden": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer",
+   "fieldtype": "Link",
+   "label": "Customer Name",
+   "options": "Customer",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "amount",
+   "fieldtype": "Currency",
+   "label": "Amount Received",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "payment_date",
+   "fieldtype": "Date",
+   "label": "Date",
+   "default": "Today",
+   "reqd": 1
+  },
+  {
+   "fieldname": "from_store",
+   "fieldtype": "Link",
+   "label": "Cash sent by store",
+   "options": "Warehouse",
+   "description": "Only when another store (Store C) sent this cash to Store A"
+  },
+  {
+   "fieldname": "mode_of_payment",
+   "fieldtype": "Link",
+   "label": "Received by",
+   "options": "Mode of Payment",
+   "description": "Leave empty: Store A's cash is used"
+  },
+  {
+   "fieldname": "result_section",
+   "fieldtype": "Section Break",
+   "label": "What this payment cleared"
+  },
+  {
+   "fieldname": "result",
+   "fieldtype": "Small Text",
+   "label": "Invoices cleared (oldest first)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_entry",
+   "fieldtype": "Link",
+   "label": "Payment Entry",
+   "options": "Payment Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "store_payment",
+   "fieldtype": "Data",
+   "label": "Paid by store (Supplier Payment)",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Filled when a store (like Store B) entered this payment on its side. You can change the amount before receiving."
+  }
  ],
  "is_submittable": 1,
  "links": [],
@@ -25,11 +98,47 @@
  "naming_rule": "By \"Naming Series\" field",
  "owner": "Administrator",
  "permissions": [
-  {"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "submit": 1, "cancel": 1},
-  {"role": "Accounts Manager", "read": 1, "write": 1, "create": 1, "delete": 1, "submit": 1, "cancel": 1},
-  {"role": "Accounts User", "read": 1, "write": 1, "create": 1, "submit": 1, "cancel": 1},
-  {"role": "Sales Manager", "read": 1, "write": 1, "create": 1, "submit": 1, "cancel": 1},
-  {"role": "Sales User", "read": 1, "write": 1, "create": 1, "submit": 1}
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1
+  }
  ],
  "sort_field": "creation",
  "sort_order": "DESC",

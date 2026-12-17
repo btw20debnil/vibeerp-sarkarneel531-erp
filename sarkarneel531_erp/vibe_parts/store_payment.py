@@ -1,0 +1,95 @@
+"""A store's payment to Store A, shown to Store A to receive (Store B pays Store A).
+
+When Store B (a company that is not the head) pays the supplier named like the head store ("Store A") with Supplier
+Payment, a draft Customer Payment is made in Store A's company for the customer named like Store B ("Store B") with
+the same amount. In Store A's Sales Invoice list, Receive Payment shows these drafts with the invoices each would
+clear (oldest first); Store A may change the amount, then submits it, which clears the sales invoices through the
+ordinary Customer Payment. Nothing is made for Store A if it has no open invoice for that store (Store B's own
+payment is never blocked). Cancelling Store B's payment removes the draft; once Store A has received it, Store B must
+first ask Store A to cancel. No store name is written here: the names come from the company's Store name. Viberp."""
+import frappe
+from frappe import _
+from frappe.utils import flt
+
+from sarkarneel531_erp.vibe_parts.company_stores import head_company, store_name
+
+CP = "Customer Payment"
+SP = "Supplier Payment"
+
+
+def _owed(head, customer):
+    return flt(sum(frappe.get_all("Sales Invoice", filters={"customer": customer, "company": head, "docstatus": 1, "is_return": 0,
+                                                            "outstanding_amount": [">", 0]}, pluck="outstanding_amount")))
+
+
+def make_draft(sp, company):
+    """Supplier Payment on_submit (after the payment is made): the draft for Store A, when it applies."""
+    head = head_company()
+    if not head or company == head or sp.supplier != store_name(head):
+        return
+    customer = store_name(company)
+    if not customer or not frappe.db.exists("Customer", customer):
+        return
+    owed = _owed(head, customer)
+    if owed <= 0:
+        return
+    doc = frappe.get_doc({"doctype": CP, "customer": customer, "amount": min(flt(sp.amount), owed), "payment_date": sp.payment_date,
+                          "store_payment": sp.name})
+    doc.flags.from_store_payment = True
+    doc.insert(ignore_permissions=True)
+
+
+def drop_draft(sp):
+    """Supplier Payment on_cancel: remove the draft; refuse once Store A has received it."""
+    for name in frappe.get_all(CP, filters={"store_payment": sp.name, "docstatus": ["!=", 2]}, pluck="name"):
+        if frappe.db.get_value(CP, name, "docstatus") == 1:
+            frappe.throw(_("Store A has already received this payment ({0}). Ask Store A to cancel it first.").format(name))
+        frappe.delete_doc(CP, name, force=1, ignore_permissions=True)
+
+
+def on_receive(doc, method=None):
+    """Customer Payment on_submit / on_cancel: mark the store's payment as received (or not)."""
+    if not doc.get("store_payment") or not frappe.db.exists(SP, doc.store_payment):
+        return
+    frappe.db.set_value(SP, doc.store_payment, "received_in", doc.name if doc.docstatus == 1 else "", update_modified=False)
+
+
+def _preview(customer, amount):
+    """The sales invoices this amount would clear, oldest first: [{name, outstanding, clears}]."""
+    head = head_company()
+    rows = frappe.get_all("Sales Invoice", filters={"customer": customer, "company": head, "docstatus": 1, "is_return": 0,
+                                                    "outstanding_amount": [">", 0]},
+                          fields=["name", "outstanding_amount", "posting_date"], order_by="posting_date asc, name asc")
+    left, out = flt(amount), []
+    for r in rows:
+        take = min(left, flt(r.outstanding_amount))
+        out.append({"name": r.name, "date": str(r.posting_date), "outstanding": flt(r.outstanding_amount), "clears": take})
+        left -= take
+    return out
+
+
+@frappe.whitelist(methods=["GET"])
+def pending():
+    """Store A's Receive Payment: the store payments waiting to be received, each with the invoices it would clear."""
+    frappe.has_permission(CP, "read", throw=True)
+    rows = frappe.get_all(CP, filters={"docstatus": 0, "store_payment": ["is", "set"]},
+                          fields=["name", "customer", "amount", "payment_date", "store_payment"], order_by="creation asc")
+    for r in rows:
+        r["invoices"] = _preview(r.customer, r.amount)
+    return rows
+
+
+@frappe.whitelist(methods=["GET"])
+def preview(customer: str, amount: float):
+    frappe.has_permission(CP, "read", throw=True)
+    return _preview(customer, amount)
+
+
+def customer_payment_conditions(user=None):
+    """Only the head store's logins see Customer Payments (a store's own draft is not for the store to see)."""
+    user = user or frappe.session.user
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    if user == "Administrator" or "System Manager" in frappe.get_roles(user) or user_company(user) == head_company():
+        return ""
+    return "1=0"

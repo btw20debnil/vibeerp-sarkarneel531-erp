@@ -8,7 +8,9 @@ def get_credit_status(customer=None, company=None):
     if not customer:
         return ""
     frappe.has_permission("Customer", "read", customer, throw=True)
-    company = company or frappe.defaults.get_user_default("Company")
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    company = company or user_company()
     from erpnext.selling.doctype.customer.customer import get_credit_limit, get_customer_outstanding
 
     # looks at the customer, then the customer group, then Accounts Settings
