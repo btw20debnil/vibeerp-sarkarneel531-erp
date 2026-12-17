@@ -270,3 +270,6 @@ for _dt in ["Purchase Invoice", "Purchase Order", "Purchase Receipt"]:
 # --- Link boxes (pick-lists) of Item, Customer and Supplier show the login's own store's records by default ---
 override_whitelisted_methods = dict(globals().get("override_whitelisted_methods") or {})
 override_whitelisted_methods["frappe.desk.search.search_link"] = "sarkarneel531_erp.vibe_parts.store_sharing.search_link"
+
+# --- Update Stock (Purchase Invoice) and Maintain Stock (Item) are ticked to start with ---
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.stock_defaults.setup')
