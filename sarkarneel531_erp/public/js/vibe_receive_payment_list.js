@@ -1,5 +1,6 @@
 // Sales Invoice list: a "Receive Payment" button. If a store (like RG Shop-1) has entered a payment to this store, the
-// amount it sent opens (one waiting) or is listed (several); count the cash, change the amount if needed, then Submit.
+// cash it sent is listed (count it, change the amount if needed, Submit) next to "Receive from a customer", which opens the
+// small Customer Payment form for any customer.
 // Otherwise it opens the small Customer Payment form (customer name + amount). If the list is filtered to one customer,
 // that customer is filled in. Viberp.
 (() => {
@@ -13,19 +14,20 @@
 		frappe.new_doc("Customer Payment", hit ? { customer: hit[3] } : {});
 	}
 
+	// Receive Payment always offers both: cash a store sent (waiting to be counted) and a payment from any customer
 	function show_pending(rows, listview) {
-		// one waiting payment opens straight away; several are listed, each with the amount the store sent
-		if (rows.length === 1) return frappe.set_route("Form", "Customer Payment", rows[0].name);
 		const body = rows
 			.map((r) => `<div style="margin-bottom:10px"><b>${esc(r.customer)}</b> sent <b>${money(r.amount)}</b>
 				<span class="text-muted">(${esc(r.payment_date)})</span>
 				<button class="btn btn-primary btn-xs vibe-open-payment" style="margin-left:8px" data-name="${esc(r.name)}">${__("Receive")}</button></div>`)
 			.join("");
 		const d = new frappe.ui.Dialog({
-			title: __("Cash sent to you by stores"),
-			fields: [{ fieldtype: "HTML", fieldname: "list", options: body }],
-			secondary_action_label: __("Receive another payment"),
-			secondary_action() {
+			title: __("Receive Payment"),
+			fields: [
+				{ fieldtype: "HTML", fieldname: "list", options: `<p class="text-muted">${__("Cash sent to you by stores, waiting to be received")}</p>${body}` },
+			],
+			primary_action_label: __("Receive from a customer"),
+			primary_action() {
 				d.hide();
 				blank(listview);
 			},
