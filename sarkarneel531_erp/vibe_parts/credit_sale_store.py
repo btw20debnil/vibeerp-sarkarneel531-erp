@@ -38,7 +38,9 @@ def user_store(company, user=None):
         if p.warehouse in stores:
             return p.warehouse
     default = frappe.defaults.get_user_default("Warehouse", user=user)
-    return default if default in stores else None
+    if default in stores:
+        return default
+    return next(iter(stores)) if len(stores) == 1 else None  # a company with one store: that is the login's store
 
 
 def _applies(doc):

@@ -28,12 +28,15 @@ def make_draft(sp, company):
     if not head or company == head or sp.supplier != store_name(head):
         return
     customer = store_name(company)
-    if not customer or not frappe.db.exists("Customer", customer):
+    if not customer:
         return
-    owed = _owed(head, customer)
-    if owed <= 0:
-        return
-    doc = frappe.get_doc({"doctype": CP, "customer": customer, "amount": min(flt(sp.amount), owed), "payment_date": sp.payment_date,
+    if not frappe.db.exists("Customer", customer):  # the head store's customer for this store, made the first time
+        frappe.get_doc({"doctype": "Customer", "customer_name": customer, "customer_group": frappe.db.get_single_value(
+            "Selling Settings", "customer_group") or frappe.db.get_value("Customer Group", {"is_group": 0}, "name"),
+            "territory": frappe.db.get_single_value("Selling Settings", "territory") or "All Territories",
+            "custom_customer_store": store_name(head)}).insert(ignore_permissions=True)
+    # the whole amount the store sent; what the invoices do not take stays with the customer as an advance
+    doc = frappe.get_doc({"doctype": CP, "customer": customer, "amount": flt(sp.amount), "payment_date": sp.payment_date,
                           "store_payment": sp.name})
     doc.flags.from_store_payment = True
     doc.insert(ignore_permissions=True)

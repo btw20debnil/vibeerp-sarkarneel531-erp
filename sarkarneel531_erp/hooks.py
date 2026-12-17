@@ -47,7 +47,6 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
     ("POS Closing Entry", "validate", "sarkarneel531_erp.vibe_parts.pos_closing.validate"),
-    ("POS Closing Entry", "on_submit", "sarkarneel531_erp.vibe_parts.pos_closing.on_submit"),
     ("Item", "validate", "sarkarneel531_erp.vibe_parts.item_alias.fill"),
     ("POS Profile", "validate", "sarkarneel531_erp.vibe_parts.walk_in.on_profile"),
     ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.walk_in.on_invoice"),
