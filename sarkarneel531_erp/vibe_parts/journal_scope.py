@@ -25,13 +25,20 @@ def _store(user):
 
 
 def entry_conditions(user=None):
-    store = _store(user or frappe.session.user)
+    user = user or frappe.session.user
+    # the head store's side of an inter-store transfer is made by itself, and the selling store's own entry already shows
+    # the sale, so the list leaves it out (the entry still opens from the ledger and the customer's statement)
+    from sarkarneel531_erp.vibe_parts.inter_store import LEDGER_SIDE, LEG
+
+    hide = "" if user == "Administrator" else f"ifnull(`tabJournal Entry`.`{LEG}`, '') != {frappe.db.escape(LEDGER_SIDE)}"
+    store = _store(user)
     if not store:
-        return ""
-    return (
+        return hide
+    mine = (
         "exists (select 1 from `tabJournal Entry Account` jea "
         f"where jea.parent = `tabJournal Entry`.name and jea.cost_center = {frappe.db.escape(store)})"
     )
+    return f"{mine} and {hide}" if hide else mine
 
 
 def entry_has_permission(doc, ptype=None, user=None):
