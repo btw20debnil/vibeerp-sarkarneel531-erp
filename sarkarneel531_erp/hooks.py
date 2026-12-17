@@ -205,8 +205,6 @@ doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.
 
 # --- Customers are one common list for every store; a customer can be marked for one store, and a product line can be
 #     kept for one store. Store A, the owner and managers see everything. ---
-permission_query_conditions["Customer"] = "sarkarneel531_erp.vibe_parts.store_masters.customer_conditions"
-has_permission["Customer"] = "sarkarneel531_erp.vibe_parts.store_masters.customer_has_permission"
 for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
             "Purchase Order", "Purchase Receipt", "Purchase Invoice"]:
     doc_events.setdefault(_dt, {})["validate"] = _vp_add(
@@ -237,10 +235,6 @@ for _ev, _fn in [("validate", "sarkarneel531_erp.vibe_parts.store_admin.check_ro
 
 # --- Suppliers: a Store B / Store C login adds any supplier but sees only its own store's; Store A sees all ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.supplier_scope.setup')
-permission_query_conditions["Supplier"] = "sarkarneel531_erp.vibe_parts.supplier_scope.supplier_conditions"
-has_permission["Supplier"] = "sarkarneel531_erp.vibe_parts.supplier_scope.supplier_has_permission"
-doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get("Supplier", {}).get("before_insert"),
-                                                                 "sarkarneel531_erp.vibe_parts.supplier_scope.mark_store")
 
 # --- A list of bills opens on the login's own company (Store A can switch the Company filter to see the others) ---
 for _dt in ["Purchase Invoice", "Sales Invoice", "Purchase Order", "Sales Order", "Journal Entry", "Payment Entry",
@@ -255,3 +249,16 @@ permission_query_conditions["Customer Payment"] = "sarkarneel531_erp.vibe_parts.
 
 # --- The full Item form saves without an alias (an empty alias row is dropped before the check) ---
 doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_item_blank_alias.js")
+
+# --- Common and separate masters: which stores share items, customers and suppliers is set on each Company ("Common with
+#     other stores"). A Store B / Store C login sees its own records and those shared with it; Store A opens on its own
+#     and picks another store (or all) with the Store box on the list. Replaces the earlier supplier and customer rules. ---
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_sharing.setup')
+for _dt, _p in [("Customer", "customer"), ("Supplier", "supplier"), ("Item", "item"), ("Item Group", "item_group")]:
+    permission_query_conditions[_dt] = f"sarkarneel531_erp.vibe_parts.store_sharing.{_p}_conditions"
+    has_permission[_dt] = f"sarkarneel531_erp.vibe_parts.store_sharing.{_p}_has_permission"
+for _dt in ["Customer", "Supplier"]:
+    doc_events.setdefault(_dt, {})["before_insert"] = _vp_add(doc_events.get(_dt, {}).get("before_insert"),
+                                                              "sarkarneel531_erp.vibe_parts.store_sharing.mark_store")
+    doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_store_picker_list.js")
+doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_store_picker_list.js")

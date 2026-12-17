@@ -117,9 +117,26 @@ def _styled_rows(file_doc):
     return out
 
 
+def _store_heading(text):
+    """The Company a heading cell names (its name or its store name, any letter case), else None."""
+    from sarkarneel531_erp.vibe_parts.company_stores import NAME_FIELD
+
+    t = (text or "").strip().casefold()
+    for c in frappe.get_all("Company", fields=["name", NAME_FIELD]):
+        if t and t in {c.name.casefold(), (c.get(NAME_FIELD) or "").strip().casefold()}:
+            return c.name
+    return None
+
+
 def _read_layout(styled):
-    """The Tally item list (bold groups, italic items, plain aliases) as read_sheet's result."""
+    """The Tally item list (bold groups, italic items, plain aliases) as read_sheet's result. A first row that is one
+    cell naming a store (RG Spare, or Store A) says which store the items belong to: they go under that store's top
+    group. Without it they go under the uploading login's own store."""
     wanted = {}
+    store = None
+    if styled and styled[0][0] == "group" and _store_heading(styled[0][1]):
+        store = _store_heading(styled[0][1])
+        styled = styled[1:]
     main = sub = last = None
     for i, (kind, text) in enumerate(styled):
         if kind == "group":
@@ -132,7 +149,7 @@ def _read_layout(styled):
             group = sub or main or ""
             parent = main if sub else None
             entry = wanted.setdefault(text, {"aliases": [], "group": group, "parent_group": parent, "uom": "", "rate": "",
-                                             "layout": 1})
+                                             "layout": 1, "store": store})
             last = entry
         elif last is not None:
             last["aliases"].extend(_split_aliases(text))
@@ -238,11 +255,11 @@ def _by_case(doctype):
     return {n.casefold(): n for n in frappe.get_all(doctype, pluck="name")}
 
 
-def _ensure_groups(wanted, out, home=None, mine=None):
+def _ensure_groups(wanted, out, home=None, mine=None, default_store=None):
     """Make the item groups a Tally list layout names: each main group as a group under All Item Groups,
     each sub group under its main group. Groups already in the ERP (any letter case) are used as they are.
     `mine` (the login's own group tree, a set) grows with every group made here."""
-    pairs = list(dict.fromkeys((d.get("parent_group"), d["group"]) for d in wanted.values() if d.get("layout") and d["group"]))
+    pairs = list(dict.fromkeys((d.get("store") or default_store, d.get("parent_group"), d["group"]) for d in wanted.values() if d.get("layout") and d["group"]))
     if not pairs:
         return
     groups = _by_case("Item Group")
@@ -266,14 +283,19 @@ def _ensure_groups(wanted, out, home=None, mine=None):
         out["groups_added"] += 1
         return doc.name
 
-    mains = {}
-    for parent, group in pairs:
-        under = root
+    tops, mains = {}, {}
+    for store, parent, group in pairs:
+        top = root
+        if store:
+            if store not in tops:
+                tops[store] = make(store, root, 1)
+            top = tops[store]
+        under = top
         if parent:
-            if parent not in mains:
-                mains[parent] = make(parent, root, 1)
-            under = mains[parent]
-        if group not in mains:
+            if (store, parent) not in mains:
+                mains[(store, parent)] = make(parent, top, 1)
+            under = mains[(store, parent)]
+        if (store, group) not in mains:
             make(group, under, 0)
 
 
@@ -292,7 +314,9 @@ def upload(wanted, file_url, user=None, inline=False):
 
     out = {"items_in_sheet": len(wanted), "existing": 0, "updated": 0, "aliases_added": 0, "new_items": 0,
            "groups_added": 0, "unknown_groups": [], "unknown_units": [], "data_import": None, "other_store": []}
-    _ensure_groups(wanted, out, home, mine)
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    _ensure_groups(wanted, out, home, mine, user_company(user or frappe.session.user))
     new_items = []
     total = len(wanted)
     for n, (sheet_name, data) in enumerate(wanted.items(), 1):
