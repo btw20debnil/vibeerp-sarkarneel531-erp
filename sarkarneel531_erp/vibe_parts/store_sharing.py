@@ -143,7 +143,7 @@ def item_group_conditions(user=None):
 
 def item_group_has_permission(doc, ptype=None, user=None):
     store = my_store(user)
-    if not store or not doc.get("creation") or not doc.get("parent_item_group"):
+    if not store or doc.get("__islocal") or not doc.get("creation") or not doc.get("parent_item_group"):
         return True
     from sarkarneel531_erp.vibe_parts.main_group import store_group_of
 
