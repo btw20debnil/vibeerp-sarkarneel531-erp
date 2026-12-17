@@ -9,21 +9,20 @@
 				type: "GET", args: { company } })).message || [];
 		return cache[company];
 	};
+	// ERPNext sets its own supplier query while the form is set up, so ours is set afterwards (and again when the company changes)
+	const apply = async (frm) => {
+		const stores = await stores_of(frm.doc.company);
+		frm.set_query("supplier", (doc) => {
+			const q = erpnext.queries.supplier ? erpnext.queries.supplier(doc) : {};
+			const filters = Object.assign({}, q.filters || {});
+			if (stores.length) filters.custom_supplier_store = ["in", stores];
+			return Object.assign({}, q, { filters });
+		});
+	};
 	for (const dt of ["Purchase Invoice", "Purchase Order", "Purchase Receipt", "Supplier Quotation", "Request for Quotation"]) {
 		frappe.ui.form.on(dt, {
-			async setup(frm) {
-				frm.set_query("supplier", () => {
-					const s = frm.vibe_supplier_stores || [];
-					return s.length ? { filters: { custom_supplier_store: ["in", s] } } : {};
-				});
-				frm.vibe_supplier_stores = await stores_of(frm.doc.company);
-			},
-			async company(frm) {
-				frm.vibe_supplier_stores = await stores_of(frm.doc.company);
-			},
-			async onload_post_render(frm) {
-				frm.vibe_supplier_stores = await stores_of(frm.doc.company);
-			},
+			refresh: apply,
+			company: apply,
 		});
 	}
 })();
