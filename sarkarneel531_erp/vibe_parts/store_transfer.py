@@ -1,4 +1,4 @@
-"""RG Shop-1 buys from RG Spare (goods in transit), as in the Procure to Pay sheet.
+"""A store that buys from the head store (RG Shop-1 from RG Spare) takes goods in transit, as in the Procure to Pay sheet.
 
 Only RG Shop-1 gets stock this way, and RG Shop-1 gets its stock only from RG Spare (RECEIVER / SENDER below).
 RG Spare makes an ordinary sales invoice to a customer named like the receiving store ("RG Shop-1"); the goods leave
@@ -16,10 +16,24 @@ from frappe import _
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 from frappe.utils import flt, today
 
-from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores, user_store
+from sarkarneel531_erp.vibe_parts.company_stores import NAME_FIELD, ROLE_FIELD, head_company, store_name, store_of
 
-RECEIVER = "RG Shop-1 - RGS"
-SENDER = "RG Spare"
+# No store name is written here. The sender is the head company (role Head); the receivers are the companies that have a
+# store name and no role (like RG Shop-1): Head sells to them, they accept, each in its own books.
+
+
+def sender():
+    """The sending store's name: the head company's store name (RG Spare)."""
+    head = head_company()
+    return store_name(head) if head else ""
+
+
+def receiver_companies():
+    return frappe.get_all("Company", filters={NAME_FIELD: ["is", "set"], ROLE_FIELD: ["in", ["", None]]}, pluck="name")
+
+
+def is_receiver(company):
+    return bool(company) and company in receiver_companies() and company != head_company()
 
 CUSTOM_FIELD = {
     "Sales Invoice": [
@@ -67,41 +81,31 @@ def _company():
     return user_company()
 
 
-def _short(warehouse):
-    return (warehouse or "").split(" - ")[0]
-
-
 def _check_store(store, company):
-    if store != RECEIVER:
-        frappe.throw(_("Only {0} accepts invoices from {1}.").format(_short(RECEIVER), SENDER))
-    mine = user_store(company)
-    if mine and mine != store:
-        frappe.throw(_("You accept invoices for your own store only ({0}).").format(mine))
+    if not is_receiver(company) or store != store_of(company):
+        frappe.throw(_("Only a store that buys from {0} accepts its invoices.").format(sender()))
 
 
 def only_from_sender(doc, method=None):
     """Purchase Invoice / Purchase Order before_validate: stock into RG Shop-1 comes only from RG Spare."""
-    if doc.get("is_return") or doc.get("supplier") == SENDER:
+    company = doc.get("company")
+    if doc.get("is_return") or not is_receiver(company) or doc.get("supplier") == sender():
         return
     warehouses = {r.get("warehouse") for r in doc.get("items") or []} | {doc.get("set_warehouse")}
-    if RECEIVER in warehouses:
+    if store_of(company) in warehouses:
         frappe.throw(
-            _("{0} gets its stock only from {1}. Choose supplier {1}, or use Accept from Store.").format(_short(RECEIVER), SENDER),
+            _("{0} gets its stock only from {1}. Choose supplier {1}, or use Accept from Store.").format(store_name(company), sender()),
             title=_("Not allowed"),
         )
 
 
-def _seller_warehouse(si):
-    if si.get("set_warehouse"):
-        return si.set_warehouse
-    return frappe.db.get_value("Sales Invoice Item", {"parent": si.name}, "warehouse")
-
-
 def _is_store_sale(si):
     """A sale from one store to another store (the customer is named like a store, and it is not the seller itself)."""
-    stores = {_short(s) for s in _stores(si.get("company") or _company())}
-    seller = _short(_seller_warehouse(si))
-    return si.get("customer") in stores and seller in stores and seller != si.get("customer")
+    company = si.get("company") or _company()
+    head = head_company()
+    if not head or company != head:
+        return False
+    return si.get("customer") in {store_name(c) for c in receiver_companies()}
 
 
 def _status(name, accepted_pi):
@@ -121,11 +125,12 @@ def mark_back(doc, method=None):
         frappe.db.set_value("Sales Invoice", name, "custom_transfer_status", "In transit", update_modified=False)
 
 
-def _waiting(store, company):
-    """RG Spare's sales invoices to this store that have not been accepted (still in transit)."""
+def _waiting(company):
+    """The head company's sales invoices to this store (named like it) that have not been accepted (still in transit)."""
+    head = head_company()
     rows = frappe.get_all(
         "Sales Invoice",
-        filters={"customer": _short(store), "company": company, "docstatus": 1, "is_return": 0},
+        filters={"customer": store_name(company), "company": head, "docstatus": 1, "is_return": 0},
         fields=["name", "customer", "company", "posting_date", "grand_total", "total_qty", "set_warehouse", "custom_accepted_pi"],
         order_by="posting_date asc, creation asc",
     )
@@ -133,47 +138,46 @@ def _waiting(store, company):
     for r in rows:
         if r.custom_accepted_pi and frappe.db.get_value("Purchase Invoice", r.custom_accepted_pi, "docstatus") == 1:
             continue
-        r["seller"] = _short(_seller_warehouse(r))
-        if r["seller"] != SENDER:
-            continue
+        r["seller"] = sender()
         out.append(r)
     return out
 
 
 @frappe.whitelist(methods=["GET"])
 def pending(store: str):
-    """Sales invoices RG Spare made to this store and not yet accepted (the goods in transit)."""
+    """Sales invoices the head store made to this store and not yet accepted (the goods in transit)."""
     frappe.has_permission("Purchase Invoice", "create", throw=True)
     company = _company()
     _check_store(store, company)
     return [
         {"name": r.name, "posting_date": str(r.posting_date), "seller": r.seller, "qty": r.total_qty, "total": r.grand_total}
-        for r in _waiting(store, company)
+        for r in _waiting(company)
     ]
 
 
 @frappe.whitelist(methods=["GET"])
 def can_accept(company: str | None = None):
-    """True when the person may use Accept from Store: the owner (no store of their own) or RG Shop-1's user."""
-    mine = user_store(company or _company())
-    return {"allowed": (not mine) or mine == RECEIVER, "store": RECEIVER}
+    """Allowed for the login of a store that buys from the head store (its own company decides, not the argument)."""
+    mine = _company()
+    return {"allowed": is_receiver(mine), "store": store_of(mine) if is_receiver(mine) else None}
 
 
 @frappe.whitelist(methods=["POST"])
 def accept(store: str, names: str):
-    """Accept the chosen sales invoices: make and submit one purchase invoice for each, into this store."""
+    """Accept the chosen sales invoices: make and submit one purchase invoice for each, in this store's company."""
     frappe.has_permission("Purchase Invoice", "create", throw=True)
     company = _company()
     _check_store(store, company)
     chosen = json.loads(names) if isinstance(names, str) else list(names)
-    waiting = {r.name: r for r in _waiting(store, company)}
+    waiting = {r.name: r for r in _waiting(company)}
     made = []
     for name in chosen:
         if name not in waiting:
-            frappe.throw(_("{0} is not waiting for {1} (already accepted, or not made to it).").format(name, store))
+            frappe.throw(_("{0} is not waiting for {1} (already accepted, or not made to it).").format(name, store_name(company)))
         seller = waiting[name].seller
         if not frappe.db.exists("Supplier", seller):
-            frappe.throw(_("Make a supplier named {0} first, so {1} can be accepted.").format(seller, name))
+            frappe.get_doc({"doctype": "Supplier", "supplier_name": seller, "supplier_group": frappe.db.get_single_value(
+                "Buying Settings", "supplier_group") or frappe.db.get_value("Supplier Group", {"is_group": 0}, "name")}).insert()
         si = frappe.get_doc("Sales Invoice", name)
         pi = frappe.new_doc("Purchase Invoice")
         pi.company = company
