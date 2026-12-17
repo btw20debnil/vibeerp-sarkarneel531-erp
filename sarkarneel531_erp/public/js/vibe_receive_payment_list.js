@@ -1,5 +1,5 @@
-// Sales Invoice list: a "Receive Payment" button. If a store (like RG Shop-1) has entered a payment to this store, they are
-// listed first, each with the invoices it would clear; "Open" opens that payment (amount can be changed, then Submit).
+// Sales Invoice list: a "Receive Payment" button. If a store (like RG Shop-1) has entered a payment to this store, the
+// amount it sent opens (one waiting) or is listed (several); count the cash, change the amount if needed, then Submit.
 // Otherwise it opens the small Customer Payment form (customer name + amount). If the list is filtered to one customer,
 // that customer is filled in. Viberp.
 (() => {
@@ -14,20 +14,15 @@
 	}
 
 	function show_pending(rows, listview) {
+		// one waiting payment opens straight away; several are listed, each with the amount the store sent
+		if (rows.length === 1) return frappe.set_route("Form", "Customer Payment", rows[0].name);
 		const body = rows
-			.map((r) => {
-				const inv = (r.invoices || [])
-					.filter((i) => i.clears > 0)
-					.map((i) => `<li>${esc(i.name)} (${esc(i.date)}): ${money(i.outstanding)} due, this payment clears ${money(i.clears)}</li>`)
-					.join("");
-				return `<div style="margin-bottom:14px"><b>${esc(r.customer)}</b> paid <b>${money(r.amount)}</b>
-					<span class="text-muted">(${esc(r.store_payment)}, ${esc(r.payment_date)})</span>
-					<ul style="margin:6px 0 6px 16px">${inv || "<li>No open invoice</li>"}</ul>
-					<button class="btn btn-primary btn-xs vibe-open-payment" data-name="${esc(r.name)}">${__("Open and receive")}</button></div>`;
-			})
+			.map((r) => `<div style="margin-bottom:10px"><b>${esc(r.customer)}</b> sent <b>${money(r.amount)}</b>
+				<span class="text-muted">(${esc(r.payment_date)})</span>
+				<button class="btn btn-primary btn-xs vibe-open-payment" style="margin-left:8px" data-name="${esc(r.name)}">${__("Receive")}</button></div>`)
 			.join("");
 		const d = new frappe.ui.Dialog({
-			title: __("Payments sent to you by stores"),
+			title: __("Cash sent to you by stores"),
 			fields: [{ fieldtype: "HTML", fieldname: "list", options: body }],
 			secondary_action_label: __("Receive another payment"),
 			secondary_action() {

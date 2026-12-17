@@ -37,9 +37,10 @@ def make_draft(sp, company):
             "custom_customer_store": store_name(head)}).insert(ignore_permissions=True)
     # the whole amount the store sent; what the invoices do not take stays with the customer as an advance
     doc = frappe.get_doc({"doctype": CP, "customer": customer, "amount": flt(sp.amount), "payment_date": sp.payment_date,
-                          "store_payment": sp.name})
+                          "store_payment": sp.name, "transfer_status": "Pending"})
     doc.flags.from_store_payment = True
     doc.insert(ignore_permissions=True)
+    frappe.db.set_value(SP, sp.name, "transfer_status", "Pending", update_modified=False)
 
 
 def drop_draft(sp):
@@ -54,7 +55,10 @@ def on_receive(doc, method=None):
     """Customer Payment on_submit / on_cancel: mark the store's payment as received (or not)."""
     if not doc.get("store_payment") or not frappe.db.exists(SP, doc.store_payment):
         return
-    frappe.db.set_value(SP, doc.store_payment, "received_in", doc.name if doc.docstatus == 1 else "", update_modified=False)
+    done = doc.docstatus == 1
+    frappe.db.set_value(SP, doc.store_payment, {"received_in": doc.name if done else "",
+                                                "transfer_status": "Completed" if done else "Pending"}, update_modified=False)
+    frappe.db.set_value(CP, doc.name, "transfer_status", "Completed" if done else "Pending", update_modified=False)
 
 
 def _preview(customer, amount):

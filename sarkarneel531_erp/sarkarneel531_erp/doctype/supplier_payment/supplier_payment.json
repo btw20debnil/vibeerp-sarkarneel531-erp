@@ -13,7 +13,8 @@
   "result_section",
   "result",
   "payment_entry",
-  "received_in"
+  "received_in",
+  "transfer_status"
  ],
  "fields": [
   {
@@ -78,6 +79,16 @@
    "label": "Received at RG Spare (Customer Payment)",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "transfer_status",
+   "fieldtype": "Select",
+   "label": "Store cash",
+   "options": "\nPending\nCompleted",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_standard_filter": 1,
+   "description": "Cash a store sends to RG Spare: Pending until RG Spare receives it, then Completed on both sides."
   }
  ],
  "is_submittable": 1,

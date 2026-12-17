@@ -14,7 +14,8 @@
   "result_section",
   "result",
   "payment_entry",
-  "store_payment"
+  "store_payment",
+  "transfer_status"
  ],
  "fields": [
   {
@@ -87,6 +88,16 @@
    "read_only": 1,
    "no_copy": 1,
    "description": "Filled when a store (like RG Shop-1) entered this payment on its side. You can change the amount before receiving."
+  },
+  {
+   "fieldname": "transfer_status",
+   "fieldtype": "Select",
+   "label": "Store cash",
+   "options": "\nPending\nCompleted",
+   "read_only": 1,
+   "no_copy": 1,
+   "in_standard_filter": 1,
+   "description": "Cash a store sends to RG Spare: Pending until RG Spare receives it, then Completed on both sides."
   }
  ],
  "is_submittable": 1,

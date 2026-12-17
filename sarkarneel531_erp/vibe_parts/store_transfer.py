@@ -203,3 +203,12 @@ def accept(store: str, names: str):
         _status(name, pi.name)
         made.append({"sales_invoice": name, "purchase_invoice": pi.name})
     return made
+
+
+def only_head_supplier(doc, method=None):
+    """Supplier before_insert: a store that buys from the head store (RG Shop-1) has that one supplier only."""
+    if frappe.session.user == "Administrator" or not is_receiver(_company()):
+        return
+    if (doc.get("supplier_name") or doc.get("name") or "").strip() != sender():
+        frappe.throw(_("{0} buys only from {1}, so {1} is its one supplier.").format(store_name(_company()), sender()),
+                     title=_("Not allowed"))

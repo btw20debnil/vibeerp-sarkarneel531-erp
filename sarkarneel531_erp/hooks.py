@@ -272,3 +272,12 @@ override_whitelisted_methods["frappe.desk.search.search_link"] = "sarkarneel531_
 
 # --- Update Stock (Purchase Invoice) and Maintain Stock (Item) are ticked to start with ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.stock_defaults.setup')
+
+# --- Cash sent to the head store shows Pending until it is received, then Completed on both sides ---
+for _dt in ["Supplier Payment", "Customer Payment"]:
+    doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_store_cash_status_list.js")
+doctype_js["Supplier Payment"] = _vp_add(doctype_js.get("Supplier Payment"), "public/js/vibe_store_cash_status_list.js")
+
+# --- A store that buys from the head store has that one supplier only ---
+doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get("Supplier", {}).get("before_insert"),
+                                                                 "sarkarneel531_erp.vibe_parts.store_transfer.only_head_supplier")
