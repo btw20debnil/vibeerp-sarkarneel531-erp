@@ -262,3 +262,7 @@ for _dt in ["Customer", "Supplier"]:
                                                               "sarkarneel531_erp.vibe_parts.store_sharing.mark_store")
     doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_store_picker_list.js")
 doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_store_picker_list.js")
+
+# --- Purchase bills: the Supplier box offers the suppliers of the bill's company ---
+for _dt in ["Purchase Invoice", "Purchase Order", "Purchase Receipt"]:
+    doctype_js[_dt] = _vp_add(doctype_js.get(_dt), "public/js/vibe_supplier_by_company.js")

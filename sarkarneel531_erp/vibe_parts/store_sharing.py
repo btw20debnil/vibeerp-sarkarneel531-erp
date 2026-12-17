@@ -179,3 +179,11 @@ def scope_filter(doctype: str, store: str):
         return []
     vals = mark_values(doctype, visible_stores(doctype, store)) + ([""] if doctype == "Customer" else [])
     return [MARK[doctype], "in", vals]
+
+
+@frappe.whitelist(methods=["GET"])
+def suppliers_of_company(company: str):
+    """Store marks of the suppliers a bill of this company may pick (the company's store and stores sharing suppliers with
+    it). The supplier box on a purchase bill uses it, so even Store A sees only its own suppliers there by default."""
+    store = store_name(company) if company else ""
+    return sorted(visible_stores("Supplier", store)) if store else []
