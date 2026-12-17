@@ -281,3 +281,7 @@ doctype_js["Supplier Payment"] = _vp_add(doctype_js.get("Supplier Payment"), "pu
 # --- A store that buys from the head store has that one supplier only ---
 doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get("Supplier", {}).get("before_insert"),
                                                                  "sarkarneel531_erp.vibe_parts.store_transfer.only_head_supplier")
+
+# --- General Ledger: Voucher Type filter ---
+app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_gl_voucher_type.js")
+override_whitelisted_methods["frappe.desk.query_report.run"] = "sarkarneel531_erp.vibe_parts.report_filters.run"
