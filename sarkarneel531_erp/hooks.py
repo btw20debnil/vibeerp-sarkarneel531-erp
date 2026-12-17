@@ -41,8 +41,8 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_dimen
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_masters.setup')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_masters.setup')
 # the inter-store entry fields on a Journal Entry; then the entries for credit invoices made before they existed
-after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.inter_store.setup', 'sarkarneel531_erp.vibe_parts.inter_store_backfill.setup')
-after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store.setup', 'sarkarneel531_erp.vibe_parts.inter_store_backfill.setup')
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.inter_store.setup')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store.setup')
 
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
@@ -211,12 +211,9 @@ for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS I
         "sarkarneel531_erp.vibe_parts.store_masters.check_items",
     )
 
-# --- Inter-store entries: a RG Panel credit invoice or credit note makes two linked entries by itself (one in the store:
+# --- Inter-store entries: the store sends a credit invoice or credit note with the Submit button in its General Ledger; that makes two linked entries (one in the store:
 #     due from RG Spare; one in RG Spare: payable to the store); cancelling the invoice cancels them; only an
 #     Accounts Manager can cancel such an entry by hand ---
-doc_events["Sales Invoice"]["on_submit"] = _vp_add(
-    doc_events["Sales Invoice"].get("on_submit"), "sarkarneel531_erp.vibe_parts.inter_store.on_invoice_submit",
-)
 doc_events["Sales Invoice"]["on_cancel"] = _vp_add(
     doc_events["Sales Invoice"].get("on_cancel"), "sarkarneel531_erp.vibe_parts.inter_store.on_invoice_cancel",
 )

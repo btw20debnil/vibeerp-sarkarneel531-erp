@@ -41,6 +41,31 @@ def run(report_name: str, filters=None, user=None, ignore_prepared_report: bool 
         frappe.local.flags[_FLAG] = vt
     else:
         frappe.local.flags[_FLAG] = None
-    return query_report.run(report_name, filters=flt, user=user, ignore_prepared_report=ignore_prepared_report,
-                            custom_columns=custom_columns, is_tree=is_tree, parent_field=parent_field,
-                            are_default_filters=are_default_filters, js_filters=js_filters)
+    out = query_report.run(report_name, filters=flt, user=user, ignore_prepared_report=ignore_prepared_report,
+                           custom_columns=custom_columns, is_tree=is_tree, parent_field=parent_field,
+                           are_default_filters=are_default_filters, js_filters=js_filters)
+    if report_name == "General Ledger":
+        _add_send_column(out, flt.get("company"))
+    return out
+
+
+def _add_send_column(out, company):
+    """A "Send to head store" column before Voucher No: on a Branch company's customer rows of a Sales Invoice it holds
+    send:<invoice> (not sent yet: the screen shows a Submit button) or sent."""
+    from sarkarneel531_erp.vibe_parts.company_stores import branch_companies, store_name, head_company
+    from sarkarneel531_erp.vibe_parts.inter_store import LEG, SOURCE, STORE_SIDE
+
+    if not company or company not in branch_companies() or not isinstance(out, dict) or not out.get("columns"):
+        return
+    cols = out["columns"]
+    at = next((i for i, c in enumerate(cols) if isinstance(c, dict) and c.get("fieldname") == "voucher_no"), None)
+    if at is None:
+        return
+    cols.insert(at, {"label": "Send to " + (store_name(head_company()) or "head store"), "fieldname": "vibe_send",
+                     "fieldtype": "Data", "width": 130})
+    rows = out.get("result") or []
+    names = {r.get("voucher_no") for r in rows if isinstance(r, dict) and r.get("voucher_type") == "Sales Invoice" and r.get("party_type") == "Customer"}
+    sent = set(frappe.get_all("Journal Entry", filters={SOURCE: ["in", list(names)], LEG: STORE_SIDE, "docstatus": 1}, pluck=SOURCE)) if names else set()
+    for r in rows:
+        if isinstance(r, dict) and r.get("voucher_no") in names and r.get("party_type") == "Customer":
+            r["vibe_send"] = "sent" if r["voucher_no"] in sent else "send:" + r["voucher_no"]

@@ -95,7 +95,9 @@ def _receivable(doc):
     return flt(debit) - flt(credit)
 
 
-def on_invoice_submit(doc, method=None):
+def send_entries(doc):
+    """Make the two linked transfer entries for this invoice (the store's, and RG Spare's). Called by the Submit button in the
+    store's General Ledger (send_to_head); it is not run when the invoice is submitted."""
     store = transfer_store(doc)
     head = head_company()
     if not store or not head:
@@ -224,3 +226,24 @@ def setup():
         update=True,
     )
     frappe.clear_cache(doctype="Journal Entry")
+
+
+def sent_to_head(invoice):
+    return bool(frappe.db.exists("Journal Entry", {SOURCE: invoice, LEG: STORE_SIDE, "docstatus": 1}))
+
+
+@frappe.whitelist(methods=["POST"])
+def send_to_head(invoice: str):
+    """The Submit button in the store's General Ledger: move this invoice's customer dues to RG Spare (two entries)."""
+    doc = frappe.get_doc("Sales Invoice", invoice)
+    doc.check_permission("write")
+    if doc.docstatus != 1:
+        frappe.throw(_("Submit the invoice first."))
+    if not transfer_store(doc):
+        frappe.throw(_("This invoice is not made to be moved to {0}.").format(store_name(head_company())))
+    if sent_to_head(invoice):
+        frappe.throw(_("{0} is already sent to {1}.").format(invoice, store_name(head_company())))
+    send_entries(doc)
+    if not sent_to_head(invoice):
+        frappe.throw(_("{0} could not be sent: nothing is due on it, or it returns a sale that was never sent.").format(invoice))
+    return {"sent": invoice}

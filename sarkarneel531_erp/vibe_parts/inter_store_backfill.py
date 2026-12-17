@@ -6,7 +6,7 @@ Current Account is missing is left alone and noted in the Error Log."""
 import frappe
 
 from sarkarneel531_erp.vibe_parts.company_stores import branch_companies
-from sarkarneel531_erp.vibe_parts.inter_store import on_invoice_submit
+from sarkarneel531_erp.vibe_parts.inter_store import send_entries as on_invoice_submit
 
 
 def setup():
