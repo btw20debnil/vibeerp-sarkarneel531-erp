@@ -266,3 +266,7 @@ doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_s
 # --- Purchase bills: the Supplier box offers the suppliers of the bill's company ---
 for _dt in ["Purchase Invoice", "Purchase Order", "Purchase Receipt"]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), "public/js/vibe_supplier_by_company.js")
+
+# --- Link boxes (pick-lists) of Item, Customer and Supplier show the login's own store's records by default ---
+override_whitelisted_methods = dict(globals().get("override_whitelisted_methods") or {})
+override_whitelisted_methods["frappe.desk.search.search_link"] = "sarkarneel531_erp.vibe_parts.store_sharing.search_link"

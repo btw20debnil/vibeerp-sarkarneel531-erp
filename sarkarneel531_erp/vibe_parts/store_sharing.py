@@ -187,3 +187,37 @@ def suppliers_of_company(company: str):
     it). The supplier box on a purchase bill uses it, so even Store A sees only its own suppliers there by default."""
     store = store_name(company) if company else ""
     return sorted(visible_stores("Supplier", store)) if store else []
+
+
+def _home_store(user=None):
+    """The store of the login's own company, for every login but the owner (Administrator)."""
+    user = user or frappe.session.user
+    if user == "Administrator":
+        return None
+    company = user_company(user)
+    return (store_name(company) if company else "") or None
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def search_link(doctype, txt, query=None, filters=None, page_length=10, searchfield=None, reference_doctype=None,
+                ignore_user_permissions=False):
+    """The pick-lists (link boxes) of Item, Customer and Supplier show the login's own store's records and those shared
+    with it, unless the form already asks for a store (a purchase bill follows its Company). Everything else is ERPNext's
+    own search_link."""
+    from frappe.desk.search import search_link as original
+
+    store = _home_store() if doctype in MARK else None
+    if store:
+        field = MARK[doctype]
+        flt = frappe.parse_json(filters) if isinstance(filters, str) else filters
+        has = (isinstance(flt, dict) and field in flt) or (
+            isinstance(flt, (list, tuple)) and any(isinstance(f, (list, tuple)) and field in f for f in flt))
+        if not has:
+            vals = mark_values(doctype, visible_stores(doctype, store)) + ([""] if doctype == "Customer" else [])
+            if isinstance(flt, dict):
+                flt[field] = ["in", vals]
+            else:
+                flt = list(flt or []) + [[doctype, field, "in", vals]]
+            filters = flt
+    return original(doctype, txt, query=query, filters=filters, page_length=page_length, searchfield=searchfield,
+                    reference_doctype=reference_doctype, ignore_user_permissions=ignore_user_permissions)
