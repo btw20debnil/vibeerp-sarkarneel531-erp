@@ -1,13 +1,13 @@
-"""Store B buys from Store A (goods in transit), as in the Procure to Pay sheet.
+"""RG Shop-1 buys from RG Spare (goods in transit), as in the Procure to Pay sheet.
 
-Only Store B gets stock this way, and Store B gets its stock only from Store A (RECEIVER / SENDER below).
-Store A makes an ordinary sales invoice to a customer named like the receiving store ("Store B"); the goods leave
-Store A at once. They are "In transit" until Store B accepts the invoice: accepting makes and submits the purchase invoice
-from the supplier named like the sending store ("Store A") into the receiving store, so the stock arrives there and
-Store B owes Store A, and the sales invoice shows "Received". No purchase order, no stock transfer entry.
+Only RG Shop-1 gets stock this way, and RG Shop-1 gets its stock only from RG Spare (RECEIVER / SENDER below).
+RG Spare makes an ordinary sales invoice to a customer named like the receiving store ("RG Shop-1"); the goods leave
+RG Spare at once. They are "In transit" until RG Shop-1 accepts the invoice: accepting makes and submits the purchase invoice
+from the supplier named like the sending store ("RG Spare") into the receiving store, so the stock arrives there and
+RG Shop-1 owes RG Spare, and the sales invoice shows "Received". No purchase order, no stock transfer entry.
 The sales invoice carries custom_accepted_pi (the purchase invoice, plain text so it can still be cancelled) and
 custom_transfer_status (In transit / Received). If the purchase invoice is cancelled the sales invoice is In transit again
-and waits again. A purchase invoice or order into Store B from any other supplier is refused. ERPNext does all the posting."""
+and waits again. A purchase invoice or order into RG Shop-1 from any other supplier is refused. ERPNext does all the posting."""
 
 import json
 
@@ -18,8 +18,8 @@ from frappe.utils import flt, today
 
 from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores, user_store
 
-RECEIVER = "Store B - RGS"
-SENDER = "Store A"
+RECEIVER = "RG Shop-1 - RGS"
+SENDER = "RG Spare"
 
 CUSTOM_FIELD = {
     "Sales Invoice": [
@@ -80,7 +80,7 @@ def _check_store(store, company):
 
 
 def only_from_sender(doc, method=None):
-    """Purchase Invoice / Purchase Order before_validate: stock into Store B comes only from Store A."""
+    """Purchase Invoice / Purchase Order before_validate: stock into RG Shop-1 comes only from RG Spare."""
     if doc.get("is_return") or doc.get("supplier") == SENDER:
         return
     warehouses = {r.get("warehouse") for r in doc.get("items") or []} | {doc.get("set_warehouse")}
@@ -122,7 +122,7 @@ def mark_back(doc, method=None):
 
 
 def _waiting(store, company):
-    """Store A's sales invoices to this store that have not been accepted (still in transit)."""
+    """RG Spare's sales invoices to this store that have not been accepted (still in transit)."""
     rows = frappe.get_all(
         "Sales Invoice",
         filters={"customer": _short(store), "company": company, "docstatus": 1, "is_return": 0},
@@ -142,7 +142,7 @@ def _waiting(store, company):
 
 @frappe.whitelist(methods=["GET"])
 def pending(store: str):
-    """Sales invoices Store A made to this store and not yet accepted (the goods in transit)."""
+    """Sales invoices RG Spare made to this store and not yet accepted (the goods in transit)."""
     frappe.has_permission("Purchase Invoice", "create", throw=True)
     company = _company()
     _check_store(store, company)
@@ -154,7 +154,7 @@ def pending(store: str):
 
 @frappe.whitelist(methods=["GET"])
 def can_accept(company: str | None = None):
-    """True when the person may use Accept from Store: the owner (no store of their own) or Store B's user."""
+    """True when the person may use Accept from Store: the owner (no store of their own) or RG Shop-1's user."""
     mine = user_store(company or _company())
     return {"allowed": (not mine) or mine == RECEIVER, "store": RECEIVER}
 

@@ -1,9 +1,9 @@
-"""Store admins (RG Spare). A Store admin (Store B or Store C) makes and manages the users of their own store, and sees no
-one else. Store A's owner is a System Manager and sees and does everything, so nothing here limits that login.
+"""Store admins (RG Spare). A Store admin (RG Shop-1 or RG Panel) makes and manages the users of their own store, and sees no
+one else. RG Spare's owner is a System Manager and sees and does everything, so nothing here limits that login.
 
 - A Store admin sees only the users they made, and themselves.
 - A Store admin can give a new user only a role that is marked "Store admin can give" on the Role and that the
-  admin also holds. So a Store B admin, who has no Item Manager, cannot hand it out, and nobody can hand out
+  admin also holds. So a RG Shop-1 admin, who has no Item Manager, cannot hand it out, and nobody can hand out
   System Manager or Store Admin.
 - A user made by a Store admin gets a copy of that admin's User Permissions (company, item, customer and supplier
   groups), so the new user sees only the same store. A System Manager can do the same for a new user by picking

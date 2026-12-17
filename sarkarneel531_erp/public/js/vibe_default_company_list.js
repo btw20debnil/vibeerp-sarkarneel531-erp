@@ -1,5 +1,5 @@
-// RG Spare: a list of bills opens on the login's own company (Store A on RG Spare, Store B on RG Shop-1, Store C on
-// RG Panel). A login that may see several companies (Store A) can change the Company filter to see another store.
+// RG Spare: a list of bills opens on the login's own company (RG Spare on RG Spare, RG Shop-1 on RG Shop-1, RG Panel on
+// RG Panel). A login that may see several companies (RG Spare) can change the Company filter to see another store.
 // Applied once per browser session per list, so clearing the filter by hand is respected. Viberp.
 (() => {
 	const DOCTYPES = ["Purchase Invoice", "Sales Invoice", "Purchase Order", "Sales Order", "Journal Entry", "Payment Entry",

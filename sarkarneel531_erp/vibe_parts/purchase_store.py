@@ -1,4 +1,4 @@
-"""Purchases for Store A and Store C (direct from the supplier): a user who belongs to a store buys for that store.
+"""Purchases for RG Spare and RG Panel (direct from the supplier): a user who belongs to a store buys for that store.
 
 On a Purchase Order and a Purchase Invoice made by such a user (linked to the store's counter / POS Profile, else their
 default warehouse, the same rule as credit sales) the store is set by itself on the bill and on every line, whatever is

@@ -1,6 +1,6 @@
-"""Suppliers by store. A Supplier carries the store that made it (the field "Store"). A Store B or Store C login can add any
-supplier, but sees only the suppliers of their own store; Store A (the head company), the owner and System Managers see
-every supplier. A supplier made by Store A is marked Store A.
+"""Suppliers by store. A Supplier carries the store that made it (the field "Store"). A RG Shop-1 or RG Panel login can add any
+supplier, but sees only the suppliers of their own store; RG Spare (the head company), the owner and System Managers see
+every supplier. A supplier made by RG Spare is marked RG Spare.
 
 No store name is written here: the store is the store name of the login's company (see company_stores.py), and the
 head company is the one whose Store role is Head. A login with no store, or with an old supplier that has no mark, sees
@@ -19,7 +19,7 @@ def setup():
     create_custom_fields(
         {"Supplier": [{"fieldname": FIELD, "fieldtype": "Data", "label": "Store", "insert_after": "supplier_group",
                        "read_only": 1, "no_copy": 1,
-                       "description": "The store that added this supplier. A Store B or C login sees only its own store's suppliers."}]},
+                       "description": "The store that added this supplier. A RG Shop-1 or C login sees only its own store's suppliers."}]},
         update=True,
     )
     frappe.clear_cache(doctype="Supplier")

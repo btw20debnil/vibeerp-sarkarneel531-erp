@@ -1,16 +1,16 @@
-"""Inter-store entries: a Branch company's (Store C) credit sale is moved to the head company (Store A) by two entries.
+"""Inter-store entries: a Branch company's (RG Panel) credit sale is moved to the head company (RG Spare) by two entries.
 
-Every store is its own company with its own books (company_stores.py). A Store C credit invoice is booked in Store C's
+Every store is its own company with its own books (company_stores.py). A RG Panel credit invoice is booked in RG Panel's
 books first (Customer debit, Sales credit). When it is submitted, two journal entries are made by themselves, one in each
 company:
 
-    entry in Store C (Branch)   Debit  "Store A Current Account"   Credit  Customer, naming the invoice
-    entry in Store A (Head)     Debit  Customer, no invoice named   Credit  "Store C Current Account"
+    entry in RG Panel (Branch)   Debit  "RG Spare Current Account"   Credit  Customer, naming the invoice
+    entry in RG Spare (Head)     Debit  Customer, no invoice named   Credit  "RG Panel Current Account"
 
-Store C then shows no customer dues, only the amount due from Store A, and the invoice shows Paid (the entry settles
-it). Store A shows the customer owing it, on its own journal entry, and the same amount payable to Store C until Store A
-settles it (Inter-Store Settlement). ERPNext cannot name another company's invoice, so Store A's entry carries the invoice
-number in "Source invoice" instead. A credit note posts the reverse: Store A's reversal is set against Store A's own
+RG Panel then shows no customer dues, only the amount due from RG Spare, and the invoice shows Paid (the entry settles
+it). RG Spare shows the customer owing it, on its own journal entry, and the same amount payable to RG Panel until RG Spare
+settles it (Inter-Store Settlement). ERPNext cannot name another company's invoice, so RG Spare's entry carries the invoice
+number in "Source invoice" instead. A credit note posts the reverse: RG Spare's reversal is set against RG Spare's own
 transfer entry. One pair per source invoice: a retry or a second submit makes no second one; cancelling the invoice
 cancels both entries. "Transfer entry" says which side an entry is. Only an Accounts Manager or System Manager can cancel
 such an entry by hand. ERPNext makes all the postings; nothing is written to the ledgers directly. The Current Accounts
@@ -28,14 +28,14 @@ from sarkarneel531_erp.vibe_parts.customer_ledger_store import transfer_store
 SOURCE = "custom_source_invoice"
 SETTLEMENT = "custom_inter_store_settlement"
 LEG = "custom_transfer_leg"
-STORE_SIDE, LEDGER_SIDE = "Selling store", "Store A"  # saved values of the Transfer entry field
+STORE_SIDE, LEDGER_SIDE = "Selling store", "RG Spare"  # saved values of the Transfer entry field
 ALLOWED = {"Accounts Manager", "System Manager"}
 # set while the invoice or settlement itself cancels its own entries
 _CANCELLING = {"on": False}
 
 
 def current_account(company, other_company):
-    """The account in `company` that stands for `other_company`'s store ("Store C Current Account - RGS" in the head)."""
+    """The account in `company` that stands for `other_company`'s store ("RG Panel Current Account - RGS" in the head)."""
     account_name = f"{store_name(other_company)} Current Account"
     name = frappe.db.get_value("Account", {"account_name": account_name, "company": company, "is_group": 0}, "name")
     if not name:
@@ -106,7 +106,7 @@ def on_invoice_submit(doc, method=None):
             "Journal Entry", {SOURCE: doc.return_against, LEG: LEDGER_SIDE, "docstatus": 1}, "name"
         )
         if not original_head_entry:
-            return  # the sale it returns was never moved to Store A
+            return  # the sale it returns was never moved to RG Spare
     amount = _receivable(doc)
     if not flt(amount):
         return
@@ -119,9 +119,9 @@ def on_invoice_submit(doc, method=None):
         return (account, where, 0, amt, extra or {}) if forward else (account, where, amt, 0, extra or {})
 
     party = {"party_type": "Customer", "party": doc.customer}
-    # Store C's entry names the invoice it settles (the original invoice for a credit note): ERPNext keeps the open
-    # amount of that invoice right. Store A's entry cannot name another company's invoice; its reversal is set against
-    # Store A's own transfer entry instead.
+    # RG Panel's entry names the invoice it settles (the original invoice for a credit note): ERPNext keeps the open
+    # amount of that invoice right. RG Spare's entry cannot name another company's invoice; its reversal is set against
+    # RG Spare's own transfer entry instead.
     named = doc.return_against if doc.get("is_return") else doc.name
     branch_party = dict(party, reference_type="Sales Invoice", reference_name=named)
     head_party = dict(party)
@@ -172,7 +172,7 @@ def guard_cancel(doc, method=None):
 
 
 def due_from_store(branch_company):
-    """What the Branch company is owed by Store A: its Store A Current Account, debit less credit."""
+    """What the Branch company is owed by RG Spare: its RG Spare Current Account, debit less credit."""
     head = head_company()
     gl = frappe.qb.DocType("GL Entry")
     debit, credit = (
@@ -214,9 +214,9 @@ def setup():
         {
             "Journal Entry": [
                 dict(marks, fieldname=SOURCE, label="Source invoice", insert_after="user_remark",
-                     description="The Store C invoice this inter-store entry was made for."),
+                     description="The RG Panel invoice this inter-store entry was made for."),
                 dict(marks, fieldname=LEG, label="Transfer entry", insert_after=SOURCE,
-                     description="Which side of the transfer this entry is: in the selling store, or in Store A."),
+                     description="Which side of the transfer this entry is: in the selling store, or in RG Spare."),
                 dict(marks, fieldname=SETTLEMENT, label="Inter-store settlement", insert_after=LEG,
                      description="The Inter-Store Settlement this entry was made for."),
             ]

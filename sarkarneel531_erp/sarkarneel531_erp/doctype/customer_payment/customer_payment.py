@@ -1,14 +1,14 @@
-"""Customer Payment: the one small form for money a customer pays (customer name + amount), entered at Store A
-(always in Store A's company).
+"""Customer Payment: the one small form for money a customer pays (customer name + amount), entered at RG Spare
+(always in RG Spare's company).
 Submitting it makes and submits an ordinary payment record through ERPNext's own Payment Entry, which clears the
-customer's oldest sales invoices first (vibe_parts/payment_fifo.py), Store A and Store C sales together, with no
-picking by hand. The cash goes into Store A's cash. Cancelling it cancels that payment record.
-When another store (Store C) sends the cash to Store A, "Cash sent by store" names it: Store A's ledger entry for
-that customer says so in its remark ("Cash sent by Store C", the payment record is marked as having its own remark,
+customer's oldest sales invoices first (vibe_parts/payment_fifo.py), RG Spare and RG Panel sales together, with no
+picking by hand. The cash goes into RG Spare's cash. Cancelling it cancels that payment record.
+When another store (RG Panel) sends the cash to RG Spare, "Cash sent by store" names it: RG Spare's ledger entry for
+that customer says so in its remark ("Cash sent by RG Panel", the payment record is marked as having its own remark,
 otherwise ERPNext writes its own wording over it) and in the ledger's Store column.
 The amount can never be more than the customer owes: a typing mistake is refused with the amount due.
-A store login of another store cannot enter it. Paying for the customer named like a store ("Store B") is how Store A
-records the cash Store B hands over. ERPNext does all the posting. Nothing is written to the ledgers directly."""
+A store login of another store cannot enter it. Paying for the customer named like a store ("RG Shop-1") is how RG Spare
+records the cash RG Shop-1 hands over. ERPNext does all the posting. Nothing is written to the ledgers directly."""
 
 import frappe
 from frappe import _
@@ -23,7 +23,7 @@ PAYMENT = "Payment Entry"
 
 
 def _company():
-    """Customer payments are always entered in the head company (Store A's books)."""
+    """Customer payments are always entered in the head company (RG Spare's books)."""
     head = head_company()
     if not head:
         frappe.throw(_("No company is set as the head store."), title=_("Which store?"))
@@ -31,8 +31,8 @@ def _company():
 
 
 def _owed(company, customer):
-    """What the customer owes in Store A's books: the open amount of their sales invoices plus of the transfer entries
-    that moved Store C's credit sales to Store A."""
+    """What the customer owes in RG Spare's books: the open amount of their sales invoices plus of the transfer entries
+    that moved RG Panel's credit sales to RG Spare."""
     rows = frappe.get_all(
         "Sales Invoice",
         filters={"customer": customer, "company": company, "docstatus": 1, "is_return": 0, "outstanding_amount": [">", 0]},
@@ -62,7 +62,7 @@ class CustomerPayment(Document):
                 title=_("Not your store"),
             )
         if self.from_store and self.from_store not in ledger_for():
-            frappe.throw(_("Cash sent by store must be another store, like Store C."))
+            frappe.throw(_("Cash sent by store must be another store, like RG Panel."))
         if flt(self.amount) <= 0:
             frappe.throw(_("Type the amount received."))
         owed = _owed(company, self.customer)

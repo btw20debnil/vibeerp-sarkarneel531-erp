@@ -23,7 +23,7 @@ Two kinds of sheet are read:
    Missing groups are made (main group as a group, its sub groups under it). Only Excel keeps bold and italic,
    so a CSV of this list is refused with a message to upload the Excel file.
 
-A login limited to one item group (Store C: the main group "MD", by a User Permission) uploads into that group's tree
+A login limited to one item group (RG Panel: the main group "MD", by a User Permission) uploads into that group's tree
 only: groups from the sheet are made under it (the sheet's own main group MD is that group), a sheet group whose name
 already belongs to another store's tree puts those items straight into the login's own group (no name is changed), and
 an item whose name already exists under another store is left alone and listed ("other_store"), because one item name
@@ -57,10 +57,12 @@ ROOT_GROUP = "All Item Groups"
 
 
 def _home_group(user=None):
-    """The one item group this login is limited to (a User Permission), else None (Store A, the owner, Store B)."""
+    """The one item group this login is limited to (a User Permission), else None (RG Spare, the owner, RG Shop-1)."""
     perms = get_user_permissions(user or frappe.session.user).get("Item Group") or []
     values = {p.get("doc") for p in perms}
-    return values.pop() if len(values) == 1 else None
+    # a User Permission on a group also lists the groups below it: the one group is the top of that list
+    tops = [v for v in values if frappe.db.get_value("Item Group", v, "parent_item_group") not in values]
+    return tops[0] if len(tops) == 1 else None
 
 
 def _tree(group):
@@ -130,7 +132,7 @@ def _store_heading(text):
 
 def _read_layout(styled):
     """The Tally item list (bold groups, italic items, plain aliases) as read_sheet's result. A first row that is one
-    cell naming a store (RG Spare, or Store A) says which store the items belong to: they go under that store's top
+    cell naming a store (RG Spare, or RG Spare) says which store the items belong to: they go under that store's top
     group. Without it they go under the uploading login's own store."""
     wanted = {}
     store = None

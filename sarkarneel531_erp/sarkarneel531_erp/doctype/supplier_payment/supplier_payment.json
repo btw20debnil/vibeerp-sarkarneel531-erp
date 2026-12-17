@@ -75,7 +75,7 @@
   {
    "fieldname": "received_in",
    "fieldtype": "Data",
-   "label": "Received at Store A (Customer Payment)",
+   "label": "Received at RG Spare (Customer Payment)",
    "read_only": 1,
    "no_copy": 1
   }

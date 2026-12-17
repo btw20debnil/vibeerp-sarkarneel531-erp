@@ -4,7 +4,7 @@
 // A small sheet loads at once and its summary shows straight away. A big sheet runs in the background: the bar says
 // when it is still waiting to start, and after WAIT_MS without a start the screen says the background jobs are stopped
 // (a running worker picks a job up within seconds). If the job starts later anyway, the bar comes back by itself.
-// A login limited to one item group (Store C) uploads into that group; names that belong to another store are listed.
+// A login limited to one item group (RG Panel) uploads into that group; names that belong to another store are listed.
 // Viberp.
 (() => {
 	const settings = (frappe.listview_settings["Item"] = frappe.listview_settings["Item"] || {});

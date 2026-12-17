@@ -2,7 +2,7 @@
 
 ERPNext's own Accounting Dimension feature adds a Store field to the vouchers and carries it onto every ledger line, where
 the General Ledger shows it as a column you can filter by. It names the store a ledger line came from: the store a credit
-sale was sold at, or the store that sent cash to Store A.
+sale was sold at, or the store that sent cash to RG Spare.
 ERPNext normally adds those fields in a background job, which did not run here and left the dimension without its fields
 (sales then failed with "Unknown column store"). So setup makes the dimension if missing and then creates its fields
 itself, right now, on every document type ERPNext lists for it. Safe to run again: it only fills what is missing."""

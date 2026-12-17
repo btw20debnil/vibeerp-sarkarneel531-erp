@@ -4,10 +4,10 @@ ERPNext already adds up what a customer owes in one company's books (all that co
 a bill that takes it over the credit limit, but its message only says "contact your administrator". This check runs just
 before a Sales Invoice or Sales Order is submitted, does the same sum with ERPNext's own functions, and when the bill
 would go over the limit it stops it with a plain message:
-    Test Mobile Shop's credit limit is 5,000. They already owe 1,000 (Store A 500, Store C 500).
+    Test Mobile Shop's credit limit is 5,000. They already owe 1,000 (RG Spare 500, RG Panel 500).
     This bill of 4,500 would take it to 5,500.
-Store C is its own company but sells on credit that Store A collects, so a Store C bill is checked against Store A's
-credit limit and against what the customer owes in Store A's books (Store C's own sales moved there by the transfer
+RG Panel is its own company but sells on credit that RG Spare collects, so a RG Panel bill is checked against RG Spare's
+credit limit and against what the customer owes in RG Spare's books (RG Panel's own sales moved there by the transfer
 entries). The store of an open invoice is its Store column, else the store it sold from, else its cost centre.
 Cash (POS) bills and returns are not checked. If the sum comes out under the limit, ERPNext's own check still runs
 after this and stays as the backstop. Nothing is written."""
@@ -38,7 +38,7 @@ def _owed_by_store(company, customer):
 
 
 def _owed_via_transfers(company, customer):
-    """What the customer owes Store A on transfer entries, by the store whose sale it was."""
+    """What the customer owes RG Spare on transfer entries, by the store whose sale it was."""
     by_store = {}
     for entry in open_transfers(company, customer):
         seller = frappe.db.get_value("Sales Invoice", entry.source, "company")

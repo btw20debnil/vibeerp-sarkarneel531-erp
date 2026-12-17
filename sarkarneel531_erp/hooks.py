@@ -92,13 +92,13 @@ has_permission["Item Price"] = "sarkarneel531_erp.vibe_parts.cost_guard.item_pri
 # a store user sees only their own store's purchase invoices
 permission_query_conditions["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.invoice_conditions"
 has_permission["Purchase Invoice"] = "sarkarneel531_erp.vibe_parts.store_scope.invoice_has_permission"
-# and Store B / Store C users only their own store's sales invoices (Store A and managers see all)
+# and RG Shop-1 / RG Panel users only their own store's sales invoices (RG Spare and managers see all)
 permission_query_conditions["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invoice_conditions"
 has_permission["Sales Invoice"] = "sarkarneel531_erp.vibe_parts.sales_scope.invoice_has_permission"
 # and only their own store's stock quantities (the Bin list; the Alt+S Stock Query follows the same rule)
 permission_query_conditions["Bin"] = "sarkarneel531_erp.vibe_parts.stock_scope.bin_conditions"
 has_permission["Bin"] = "sarkarneel531_erp.vibe_parts.stock_scope.bin_has_permission"
-# and only the journal entries that have a row on their own store (the transfer entry, not Store A's matching one)
+# and only the journal entries that have a row on their own store (the transfer entry, not RG Spare's matching one)
 permission_query_conditions["Journal Entry"] = "sarkarneel531_erp.vibe_parts.journal_scope.entry_conditions"
 has_permission["Journal Entry"] = "sarkarneel531_erp.vibe_parts.journal_scope.entry_has_permission"
 for _dt, _ev, _fn in [
@@ -114,7 +114,7 @@ for _dt, _ev, _fn in [
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev), _fn)
 
 # --- Purchases: a store user buys for their own store (set before the cost centre follows the warehouse, below) ---
-# then: stock into Store B comes only from Store A
+# then: stock into RG Shop-1 comes only from RG Spare
 for _dt in ["Purchase Order", "Purchase Invoice"]:
     doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
         doc_events.get(_dt, {}).get("before_validate"),
@@ -135,8 +135,8 @@ for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note", "Purchase Invoice",
         "sarkarneel531_erp.vibe_parts.store_cost_centre.set_store_cost_centre",
     )
 
-# --- Credit sale: stock leaves the user's store, profit counts there; then what a Store B / Store C customer owes
-#     is kept in Store A's ledger (the invoice says "Sold at Store C", and its Store column too) ---
+# --- Credit sale: stock leaves the user's store, profit counts there; then what a RG Shop-1 / RG Panel customer owes
+#     is kept in RG Spare's ledger (the invoice says "Sold at RG Panel", and its Store column too) ---
 doc_events["Sales Invoice"]["before_validate"] = _vp_add(
     doc_events["Sales Invoice"]["before_validate"],
     "sarkarneel531_erp.vibe_parts.credit_sale_store.apply",
@@ -178,7 +178,7 @@ doctype_list_js["Item"] = _vp_add(
 doctype_list_js["Customer"] = _vp_add(doctype_list_js.get("Customer"), "public/js/vibe_party_import_list.js")
 doctype_list_js["Supplier"] = _vp_add(doctype_list_js.get("Supplier"), "public/js/vibe_party_import_list.js")
 
-# --- Pay Supplier button, and Accept from Store (Store B only), on the Purchase Invoice list ---
+# --- Pay Supplier button, and Accept from Store (RG Shop-1 only), on the Purchase Invoice list ---
 doctype_list_js["Purchase Invoice"] = _vp_add(
     doctype_list_js.get("Purchase Invoice"),
     "public/js/vibe_pay_supplier_list.js",
@@ -204,7 +204,7 @@ doc_events.setdefault("Item Group", {})["on_update"] = _vp_add(
 doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_main_group.js")
 
 # --- Customers are one common list for every store; a customer can be marked for one store, and a product line can be
-#     kept for one store. Store A, the owner and managers see everything. ---
+#     kept for one store. RG Spare, the owner and managers see everything. ---
 for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS Invoice",
             "Purchase Order", "Purchase Receipt", "Purchase Invoice"]:
     doc_events.setdefault(_dt, {})["validate"] = _vp_add(
@@ -212,8 +212,8 @@ for _dt in ["Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "POS I
         "sarkarneel531_erp.vibe_parts.store_masters.check_items",
     )
 
-# --- Inter-store entries: a Store C credit invoice or credit note makes two linked entries by itself (one in the store:
-#     due from Store A; one in Store A: payable to the store); cancelling the invoice cancels them; only an
+# --- Inter-store entries: a RG Panel credit invoice or credit note makes two linked entries by itself (one in the store:
+#     due from RG Spare; one in RG Spare: payable to the store); cancelling the invoice cancels them; only an
 #     Accounts Manager can cancel such an entry by hand ---
 doc_events["Sales Invoice"]["on_submit"] = _vp_add(
     doc_events["Sales Invoice"].get("on_submit"), "sarkarneel531_erp.vibe_parts.inter_store.on_invoice_submit",
@@ -225,7 +225,7 @@ doc_events.setdefault("Journal Entry", {})["before_cancel"] = _vp_add(
     doc_events.get("Journal Entry", {}).get("before_cancel"), "sarkarneel531_erp.vibe_parts.inter_store.guard_cancel",
 )
 
-# --- Store admins: a Store B / Store C admin makes and sees only their own store's users ---
+# --- Store admins: a RG Shop-1 / RG Panel admin makes and sees only their own store's users ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_admin.setup')
 permission_query_conditions["User"] = "sarkarneel531_erp.vibe_parts.store_admin.user_conditions"
 has_permission["User"] = "sarkarneel531_erp.vibe_parts.store_admin.user_has_permission"
@@ -233,15 +233,15 @@ for _ev, _fn in [("validate", "sarkarneel531_erp.vibe_parts.store_admin.check_ro
                  ("after_insert", "sarkarneel531_erp.vibe_parts.store_admin.copy_limits")]:
     doc_events.setdefault("User", {})[_ev] = _vp_add(doc_events.get("User", {}).get(_ev), _fn)
 
-# --- Suppliers: a Store B / Store C login adds any supplier but sees only its own store's; Store A sees all ---
+# --- Suppliers: a RG Shop-1 / RG Panel login adds any supplier but sees only its own store's; RG Spare sees all ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.supplier_scope.setup')
 
-# --- A list of bills opens on the login's own company (Store A can switch the Company filter to see the others) ---
+# --- A list of bills opens on the login's own company (RG Spare can switch the Company filter to see the others) ---
 for _dt in ["Purchase Invoice", "Sales Invoice", "Purchase Order", "Sales Order", "Journal Entry", "Payment Entry",
             "Stock Entry", "Delivery Note", "Purchase Receipt"]:
     doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_default_company_list.js")
 
-# --- Store B's payment to Store A is offered to Store A to receive (its Receive Payment shows it, amount can be changed) ---
+# --- RG Shop-1's payment to RG Spare is offered to RG Spare to receive (its Receive Payment shows it, amount can be changed) ---
 for _ev in ["on_submit", "on_cancel"]:
     doc_events.setdefault("Customer Payment", {})[_ev] = _vp_add(doc_events.get("Customer Payment", {}).get(_ev),
                                                                  "sarkarneel531_erp.vibe_parts.store_payment.on_receive")
@@ -251,7 +251,7 @@ permission_query_conditions["Customer Payment"] = "sarkarneel531_erp.vibe_parts.
 doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_item_blank_alias.js")
 
 # --- Common and separate masters: which stores share items, customers and suppliers is set on each Company ("Common with
-#     other stores"). A Store B / Store C login sees its own records and those shared with it; Store A opens on its own
+#     other stores"). A RG Shop-1 / RG Panel login sees its own records and those shared with it; RG Spare opens on its own
 #     and picks another store (or all) with the Store box on the list. Replaces the earlier supplier and customer rules. ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_sharing.setup')
 for _dt, _p in [("Customer", "customer"), ("Supplier", "supplier"), ("Item", "item"), ("Item Group", "item_group")]:

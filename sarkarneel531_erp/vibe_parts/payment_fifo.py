@@ -3,8 +3,8 @@
 A draft Payment Entry to a Supplier (Pay) or from a Customer (Receive) that has an amount and NO invoices picked gets the
 party's open invoices filled in, oldest first (by invoice date, then entry order), until the amount is used up. Whatever is
 left stays unallocated, as an advance. If anyone picked invoices by hand, nothing is touched. A payment made for a store
-(its cost centre is a store) clears only that store's purchase invoices. A customer's open transfer entries (Store C's
-credit sales moved to Store A) are cleared like invoices, in date order. ERPNext does the posting."""
+(its cost centre is a store) clears only that store's purchase invoices. A customer's open transfer entries (RG Panel's
+credit sales moved to RG Spare) are cleared like invoices, in date order. ERPNext does the posting."""
 
 import frappe
 from frappe.utils import flt

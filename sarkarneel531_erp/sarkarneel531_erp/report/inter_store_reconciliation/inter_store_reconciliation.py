@@ -1,7 +1,7 @@
-"""Inter-Store Reconciliation: for each Branch company (Store C), what moved to Store A, what came back, what Store A
-settled, and what each side's books say. The store's own company shows "Store A Current Account" (due from Store A);
-Store A's company shows "Store C Current Account" (payable to the store). The two must be equal, so Difference must be 0.
-It also shows what customers still owe Store A for that store's invoices, and the money Store A has collected for the
+"""Inter-Store Reconciliation: for each Branch company (RG Panel), what moved to RG Spare, what came back, what RG Spare
+settled, and what each side's books say. The store's own company shows "RG Spare Current Account" (due from RG Spare);
+RG Spare's company shows "RG Panel Current Account" (payable to the store). The two must be equal, so Difference must be 0.
+It also shows what customers still owe RG Spare for that store's invoices, and the money RG Spare has collected for the
 store but not yet settled. The two sides are different companies, so the report reads both."""
 
 import frappe
@@ -17,14 +17,14 @@ def _columns():
     money = {"fieldtype": "Currency", "width": 150}
     return [
         {"label": _("Store"), "fieldname": "store", "fieldtype": "Link", "options": "Warehouse", "width": 140},
-        dict(money, label=_("Sales moved to Store A"), fieldname="transferred"),
+        dict(money, label=_("Sales moved to RG Spare"), fieldname="transferred"),
         dict(money, label=_("Credit notes reversed"), fieldname="returned"),
-        dict(money, label=_("Settled by Store A"), fieldname="settled"),
-        dict(money, label=_("Due from Store A (store's books)"), fieldname="due_store"),
-        dict(money, label=_("Payable to store (Store A's books)"), fieldname="due_a"),
+        dict(money, label=_("Settled by RG Spare"), fieldname="settled"),
+        dict(money, label=_("Due from RG Spare (store's books)"), fieldname="due_store"),
+        dict(money, label=_("Payable to store (RG Spare's books)"), fieldname="due_a"),
         dict(money, label=_("Difference"), fieldname="difference"),
-        dict(money, label=_("Customers still owe Store A"), fieldname="customers_owe"),
-        dict(money, label=_("Collected by Store A, not settled"), fieldname="held"),
+        dict(money, label=_("Customers still owe RG Spare"), fieldname="customers_owe"),
+        dict(money, label=_("Collected by RG Spare, not settled"), fieldname="held"),
     ]
 
 
@@ -57,7 +57,7 @@ def execute(filters=None):
         paid = side.select(Sum(gl.debit), Sum(gl.credit)).where(je[SETTLEMENT] != "").run()[0]
         due_store = _balance(in_store, 1)
         due_a = _balance(in_head, -1)
-        # what customers still owe Store A through this store's transfer entries
+        # what customers still owe RG Spare through this store's transfer entries
         sources = set(frappe.get_all("Sales Invoice", filters={"company": branch, "docstatus": 1}, pluck="name"))
         owe = sum(flt(e.open) for e in open_transfers(head) if e.source in sources)
         data.append(

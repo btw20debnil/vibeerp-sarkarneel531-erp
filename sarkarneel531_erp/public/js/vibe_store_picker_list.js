@@ -1,6 +1,6 @@
-// Item, Customer and Supplier lists for a login that sees every store (Store A, the owner): a Store box opens on the
+// Item, Customer and Supplier lists for a login that sees every store (RG Spare, the owner): a Store box opens on the
 // login's own store and shows that store's records and those shared with it. Pick another store, or "All stores".
-// A Store B / Store C login has no box: its lists are already limited to its own store and what is shared with it.
+// A RG Shop-1 / RG Panel login has no box: its lists are already limited to its own store and what is shared with it.
 (() => {
 	const settings = (name) => (frappe.listview_settings[name] = frappe.listview_settings[name] || {});
 	const hook = (doctype) => {

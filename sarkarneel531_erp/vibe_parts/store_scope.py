@@ -22,7 +22,7 @@ def _company():
 
 
 def _my_store(user):
-    """The store a login is limited to, or None for Store A (the head store), the owner and managers."""
+    """The store a login is limited to, or None for RG Spare (the head store), the owner and managers."""
     store = user_store(_company(), user)
     return None if (not store or store == ledger_store()) else store
 

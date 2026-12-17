@@ -1,7 +1,7 @@
 """A store user sees only their own store's stock.
 
-A Store B or Store C login can read stock quantities (the Bin list and the Alt+S Stock Query) only for their own store's
-warehouse. Store A, which holds the main stock and the customer ledger, and users with no store (the owner, managers)
+A RG Shop-1 or RG Panel login can read stock quantities (the Bin list and the Alt+S Stock Query) only for their own store's
+warehouse. RG Spare, which holds the main stock and the customer ledger, and users with no store (the owner, managers)
 see every store, as for sales invoices (sales_scope.py). A bill already takes its stock only from the user's own store
 (credit_sale_store.py). Same convention as the other scopes: has_permission must return True or False, never None."""
 

@@ -1,5 +1,5 @@
 """Store-wise profit: every sales and purchase document that posts to the books gets, on each line, the cost
-centre of the store warehouse on that line (a cost centre with the same name as the warehouse, e.g. Store B - RGS).
+centre of the store warehouse on that line (a cost centre with the same name as the warehouse, e.g. RG Shop-1 - RGS).
 The document's own cost centre follows its first store line. A warehouse with no cost centre of its own
 (Stores, Finished Goods, Goods In Transit, Work In Progress) is left alone: those lines stay on whatever
 cost centre the document already had (the company default, Main). Posted entries are not rewritten."""

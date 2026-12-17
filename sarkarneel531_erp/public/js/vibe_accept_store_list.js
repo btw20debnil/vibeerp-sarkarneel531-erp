@@ -1,5 +1,5 @@
-// Purchase Invoice list: "Accept from Store", for Store B only. Lists the sales invoices Store A made to Store B that are
-// not yet accepted (the goods in transit); the ones ticked become purchase invoices into Store B. Viberp.
+// Purchase Invoice list: "Accept from Store", for RG Shop-1 only. Lists the sales invoices RG Spare made to RG Shop-1 that are
+// not yet accepted (the goods in transit); the ones ticked become purchase invoices into RG Shop-1. Viberp.
 (() => {
 	const settings = (frappe.listview_settings["Purchase Invoice"] = frappe.listview_settings["Purchase Invoice"] || {});
 	const before = settings.onload;
@@ -7,7 +7,7 @@
 
 	const open = (listview, store) => {
 		const d = new frappe.ui.Dialog({
-			title: __("Accept invoices from Store A"),
+			title: __("Accept invoices from RG Spare"),
 			fields: [
 				{ fieldname: "store", fieldtype: "Data", label: __("Receiving store"), read_only: 1, default: store },
 				{ fieldname: "list", fieldtype: "HTML" },

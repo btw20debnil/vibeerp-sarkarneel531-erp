@@ -1,8 +1,8 @@
 """A store user sees only their own store's sales invoices.
 
-A user linked to Store B or Store C can list and open only the Sales Invoices sold at their store (the Store column, the
-stock warehouse or the cost centre is their store) and, for the store itself, the invoices Store A raised on it when it
-sent stock (the customer is named like the store). Store A, which holds the consolidated customer ledger and enters the
+A user linked to RG Shop-1 or RG Panel can list and open only the Sales Invoices sold at their store (the Store column, the
+stock warehouse or the cost centre is their store) and, for the store itself, the invoices RG Spare raised on it when it
+sent stock (the customer is named like the store). RG Spare, which holds the consolidated customer ledger and enters the
 customers' payments, sees every store's sales invoices, like the owner and managers (users with no store).
 A new invoice with nothing set yet is not blocked. Same convention as store_scope.py: has_permission must return
 True or False, never None."""

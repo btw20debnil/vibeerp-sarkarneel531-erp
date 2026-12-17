@@ -1,4 +1,4 @@
-// Sales Invoice list: a "Receive Payment" button. If a store (like Store B) has entered a payment to this store, they are
+// Sales Invoice list: a "Receive Payment" button. If a store (like RG Shop-1) has entered a payment to this store, they are
 // listed first, each with the invoices it would clear; "Open" opens that payment (amount can be changed, then Submit).
 // Otherwise it opens the small Customer Payment form (customer name + amount). If the list is filtered to one customer,
 // that customer is filled in. Viberp.

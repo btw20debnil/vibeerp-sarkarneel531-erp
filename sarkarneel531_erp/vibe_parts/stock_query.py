@@ -1,5 +1,5 @@
 """Stock query (Viberp): an item's quantity in every warehouse, asked from any voucher. Quantities only, never cost or value.
-A Store B or Store C login is shown only their own store's warehouse (stock_scope.py); Store A and managers see all.
+A RG Shop-1 or RG Panel login is shown only their own store's warehouse (stock_scope.py); RG Spare and managers see all.
 find() lets the dialog search by name or other name (symbols and capitals ignored)."""
 import frappe
 

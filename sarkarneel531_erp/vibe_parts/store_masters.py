@@ -2,13 +2,13 @@
 be kept for one store.
 
 Customers: the field "Only for store" on a Customer. Empty (the usual case) means the customer is shared by every
-store: Store A, Store B and Store C bill the same customer, whose dues are all kept in Store A's ledger (see
+store: RG Spare, RG Shop-1 and RG Panel bill the same customer, whose dues are all kept in RG Spare's ledger (see
 customer_ledger_store.py and inter_store.py). A customer marked for a store (like a store's own walk-in customer) is seen
-only by that store's logins; the shared customers are seen by all. Store A, the owner and managers (users with no store)
+only by that store's logins; the shared customers are seen by all. RG Spare, the owner and managers (users with no store)
 see every customer.
 
 Product lines: the field "Sold only at store" on an Item Group. Items of such a group can be picked and billed only by
-logins of that store (and by Store A and the owner). The item box leaves them out for other stores, and a bill that
+logins of that store (and by RG Spare and the owner). The item box leaves them out for other stores, and a bill that
 still carries one is refused. A group with the field empty is for every store.
 
 Same convention as the other scopes: has_permission must return True or False, never None."""
@@ -25,7 +25,7 @@ FIELD = "custom_only_for_store"
 
 
 def _my_store(user=None):
-    """The store a login is limited to, or None for Store A, the owner and managers."""
+    """The store a login is limited to, or None for RG Spare, the owner and managers."""
     store = user_store(_company(), user or frappe.session.user)
     return None if (not store or store == ledger_store()) else store
 

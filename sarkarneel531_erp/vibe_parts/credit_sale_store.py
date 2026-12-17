@@ -16,7 +16,7 @@ from sarkarneel531_erp.vibe_parts.store_cost_centre import set_store_cost_centre
 
 
 def _stores(company):
-    """Warehouses that are stores: leaf warehouses with a cost centre of the same name (Store A - RGS ...)."""
+    """Warehouses that are stores: leaf warehouses with a cost centre of the same name (RG Spare - RGS ...)."""
     centres = set(frappe.get_all("Cost Center", filters={"company": company, "is_group": 0}, pluck="name"))
     warehouses = set(frappe.get_all("Warehouse", filters={"company": company, "is_group": 0, "disabled": 0}, pluck="name"))
     return centres & warehouses

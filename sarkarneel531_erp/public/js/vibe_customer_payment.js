@@ -1,5 +1,5 @@
 // Customer Payment: after Submit, go to the Sales Invoice list showing only that customer's invoices.
-// A payment a store (like Store B) sent shows, above the form, the invoices it would clear (it follows the amount).
+// A payment a store (like RG Shop-1) sent shows, above the form, the invoices it would clear (it follows the amount).
 frappe.ui.form.on("Customer Payment", {
 	refresh(frm) {
 		if (frm.doc.docstatus !== 0 || !frm.doc.store_payment || !frm.doc.customer) return;

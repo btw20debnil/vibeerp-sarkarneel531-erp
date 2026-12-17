@@ -104,8 +104,8 @@ class SupplierPayment(Document):
 
         try:
             make_draft(self, company)
-        except Exception:  # the store's own payment is never blocked by the offer made to Store A
-            frappe.log_error(title="Store payment offer for Store A failed")
+        except Exception:  # the store's own payment is never blocked by the offer made to RG Spare
+            frappe.log_error(title="Store payment offer for RG Spare failed")
 
     def on_cancel(self):
         from sarkarneel531_erp.vibe_parts.store_payment import drop_draft

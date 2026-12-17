@@ -1,10 +1,10 @@
 """Which company is which store. Each store is its own company (its own books). Two fields on Company say how, so no
 company or store name is written in code:
 
-    Store name   "Store A", "Store C" ... (the name used in "Store A Current Account" and in the store's warehouse)
-    Store role   Head: the company that keeps the customers' dues (Store A).
-                 Branch: a company whose credit sales move to the head company (Store C).
-                 Empty: a company outside this rule (Store B until its own rules are set up).
+    Store name   "RG Spare", "RG Panel" ... (the name used in "RG Spare Current Account" and in the store's warehouse)
+    Store role   Head: the company that keeps the customers' dues (RG Spare).
+                 Branch: a company whose credit sales move to the head company (RG Panel).
+                 Empty: a company outside this rule (RG Shop-1 until its own rules are set up).
 
 A store's warehouse and cost centre are named "<Store name> - <company abbreviation>"."""
 
@@ -18,7 +18,7 @@ HEAD, BRANCH = "Head", "Branch"
 
 def user_company(user=None):
     """The company a login works in: its default Company User Permission, else its only one, else the site default.
-    (Frappe's own "default company" is not set from a User Permission here, so a Store B login fell back to Store A.)"""
+    (Frappe's own "default company" is not set from a User Permission here, so a RG Shop-1 login fell back to RG Spare.)"""
     from frappe.core.doctype.user_permission.user_permission import get_user_permissions
 
     user = user or frappe.session.user
@@ -44,12 +44,12 @@ def is_branch(company):
 
 
 def store_name(company):
-    """"Store C" for the company that is Store C."""
+    """"RG Panel" for the company that is RG Panel."""
     return frappe.db.get_value("Company", company, NAME_FIELD) or ""
 
 
 def store_of(company):
-    """The company's store warehouse (also its cost centre), e.g. "Store C - RGP"; None when it has none."""
+    """The company's store warehouse (also its cost centre), e.g. "RG Panel - RGP"; None when it has none."""
     name = store_name(company) if company else ""
     if not name:
         return None
@@ -67,7 +67,7 @@ def setup():
             "Company": [
                 {"fieldname": "custom_store_section", "fieldtype": "Section Break", "label": "Store", "insert_after": "company_name"},
                 {"fieldname": NAME_FIELD, "fieldtype": "Data", "label": "Store name", "insert_after": "custom_store_section",
-                 "description": "Like Store A. The company's store warehouse and cost centre are named Store A - ABBR."},
+                 "description": "Like RG Spare. The company's store warehouse and cost centre are named RG Spare - ABBR."},
                 {"fieldname": ROLE_FIELD, "fieldtype": "Select", "label": "Store role", "options": f"\n{HEAD}\n{BRANCH}",
                  "insert_after": NAME_FIELD,
                  "description": "Head keeps the customers' dues. Branch moves its credit sales to the Head. Empty: not in this rule."},

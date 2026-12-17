@@ -1,12 +1,12 @@
 """Which stores share which masters. Items, customers and suppliers can be common to some stores and separate for others
-(for example Store A and Store C share customers, Store A and Store B share items, suppliers are each store's own).
+(for example RG Spare and RG Panel share customers, RG Spare and RG Shop-1 share items, suppliers are each store's own).
 The rule is kept on each Company in three boxes: "Shares items with", "Shares customers with", "Shares suppliers with"
-(store names like Store B, one or more). Sharing works both ways: if Store A says it shares customers with Store C, Store C
-sees Store A's customers too.
+(store names like RG Shop-1, one or more). Sharing works both ways: if RG Spare says it shares customers with RG Panel, RG Panel
+sees RG Spare's customers too.
 
 Every item, customer and supplier is marked with the store that added it (an item with its top item group, which is named
-like the company, e.g. RG Spare). A Store B or Store C login sees a record only when it is marked with its own store or
-with a store that shares that kind of master with it. Store A (the head company), the owner and System Managers are not
+like the company, e.g. RG Spare). A RG Shop-1 or RG Panel login sees a record only when it is marked with its own store or
+with a store that shares that kind of master with it. RG Spare (the head company), the owner and System Managers are not
 limited here; on their lists a Store box (vibe_store_picker_list.js) opens on their own store and can show another store
 or all. No store or company name is written here: everything comes from the Company boxes.
 Same convention as the other scopes: has_permission must return True or False, never None. Viberp."""
@@ -29,7 +29,7 @@ def setup():
                 {"fieldname": "custom_share_section", "fieldtype": "Section Break", "label": "Common with other stores",
                  "insert_after": "custom_store_role"},
                 {"fieldname": SHARE["Item"], "fieldtype": "Small Text", "label": "Shares items with", "insert_after": "custom_share_section",
-                 "description": "Store names (like Store B), one per line. Both stores then see each other's items."},
+                 "description": "Store names (like RG Shop-1), one per line. Both stores then see each other's items."},
                 {"fieldname": SHARE["Customer"], "fieldtype": "Small Text", "label": "Shares customers with",
                  "insert_after": SHARE["Item"], "description": "Store names, one per line."},
                 {"fieldname": SHARE["Supplier"], "fieldtype": "Small Text", "label": "Shares suppliers with",
@@ -39,8 +39,8 @@ def setup():
                           "read_only": 1, "no_copy": 1, "description": "The store that added this customer."}],
             "Supplier": [{"fieldname": MARK["Supplier"], "fieldtype": "Data", "label": "Store", "insert_after": "supplier_group",
                           "read_only": 1, "no_copy": 1, "description": "The store that added this supplier."}],
-            "Item": [{"fieldname": MARK["Item"], "fieldtype": "Data", "label": "Store", "insert_after": "item_group",
-                      "read_only": 1, "no_copy": 1, "description": "The top item group, named like the store's company."}],
+            "Item": [{"fieldname": MARK["Item"], "fieldtype": "Data", "label": "Store group (top)", "insert_after": "item_group",
+                      "read_only": 1, "no_copy": 1, "description": "The top of the group tree, named like the store's company."}],
         },
         update=True,
     )

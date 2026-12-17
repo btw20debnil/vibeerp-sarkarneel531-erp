@@ -1,16 +1,16 @@
 """POS Closing Entry: cash denomination count, difference vs expected cash, and the
-Store B -> Store A cash settlement voucher on submit (runtime automation, not seed data)."""
+RG Shop-1 -> RG Spare cash settlement voucher on submit (runtime automation, not seed data)."""
 
 import frappe
 from frappe import _
 from frappe.utils import flt
 
-SETTLE_PROFILE = "Store B POS"
+SETTLE_PROFILE = "RG Shop-1 POS"
 VOUCHER = "Journal Entry"
-DR_ACCOUNT = "Cash - Store A - RGS"
-CR_ACCOUNT = "Cash - Store B - RGS"
-DR_CC = "Store A - RGS"
-CR_CC = "Store B - RGS"
+DR_ACCOUNT = "Cash - RG Spare - RGS"
+CR_ACCOUNT = "Cash - RG Shop-1 - RGS"
+DR_CC = "RG Spare - RGS"
+CR_CC = "RG Shop-1 - RGS"
 
 
 def _cash_rows(doc):

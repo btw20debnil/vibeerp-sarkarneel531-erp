@@ -1,12 +1,12 @@
-"""A store's payment to Store A, shown to Store A to receive (Store B pays Store A).
+"""A store's payment to RG Spare, shown to RG Spare to receive (RG Shop-1 pays RG Spare).
 
-When Store B (a company that is not the head) pays the supplier named like the head store ("Store A") with Supplier
-Payment, a draft Customer Payment is made in Store A's company for the customer named like Store B ("Store B") with
-the same amount. In Store A's Sales Invoice list, Receive Payment shows these drafts with the invoices each would
-clear (oldest first); Store A may change the amount, then submits it, which clears the sales invoices through the
-ordinary Customer Payment. Nothing is made for Store A if it has no open invoice for that store (Store B's own
-payment is never blocked). Cancelling Store B's payment removes the draft; once Store A has received it, Store B must
-first ask Store A to cancel. No store name is written here: the names come from the company's Store name. Viberp."""
+When RG Shop-1 (a company that is not the head) pays the supplier named like the head store ("RG Spare") with Supplier
+Payment, a draft Customer Payment is made in RG Spare's company for the customer named like RG Shop-1 ("RG Shop-1") with
+the same amount. In RG Spare's Sales Invoice list, Receive Payment shows these drafts with the invoices each would
+clear (oldest first); RG Spare may change the amount, then submits it, which clears the sales invoices through the
+ordinary Customer Payment. Nothing is made for RG Spare if it has no open invoice for that store (RG Shop-1's own
+payment is never blocked). Cancelling RG Shop-1's payment removes the draft; once RG Spare has received it, RG Shop-1 must
+first ask RG Spare to cancel. No store name is written here: the names come from the company's Store name. Viberp."""
 import frappe
 from frappe import _
 from frappe.utils import flt
@@ -23,7 +23,7 @@ def _owed(head, customer):
 
 
 def make_draft(sp, company):
-    """Supplier Payment on_submit (after the payment is made): the draft for Store A, when it applies."""
+    """Supplier Payment on_submit (after the payment is made): the draft for RG Spare, when it applies."""
     head = head_company()
     if not head or company == head or sp.supplier != store_name(head):
         return
@@ -40,10 +40,10 @@ def make_draft(sp, company):
 
 
 def drop_draft(sp):
-    """Supplier Payment on_cancel: remove the draft; refuse once Store A has received it."""
+    """Supplier Payment on_cancel: remove the draft; refuse once RG Spare has received it."""
     for name in frappe.get_all(CP, filters={"store_payment": sp.name, "docstatus": ["!=", 2]}, pluck="name"):
         if frappe.db.get_value(CP, name, "docstatus") == 1:
-            frappe.throw(_("Store A has already received this payment ({0}). Ask Store A to cancel it first.").format(name))
+            frappe.throw(_("RG Spare has already received this payment ({0}). Ask RG Spare to cancel it first.").format(name))
         frappe.delete_doc(CP, name, force=1, ignore_permissions=True)
 
 
@@ -70,7 +70,7 @@ def _preview(customer, amount):
 
 @frappe.whitelist(methods=["GET"])
 def pending():
-    """Store A's Receive Payment: the store payments waiting to be received, each with the invoices it would clear."""
+    """RG Spare's Receive Payment: the store payments waiting to be received, each with the invoices it would clear."""
     frappe.has_permission(CP, "read", throw=True)
     rows = frappe.get_all(CP, filters={"docstatus": 0, "store_payment": ["is", "set"]},
                           fields=["name", "customer", "amount", "payment_date", "store_payment"], order_by="creation asc")

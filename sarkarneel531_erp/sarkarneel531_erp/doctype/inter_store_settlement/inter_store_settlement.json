@@ -8,12 +8,12 @@
  "fields": [
   {"fieldname": "naming_series", "fieldtype": "Select", "label": "Series", "options": "ISET-.YYYY.-", "default": "ISET-.YYYY.-", "hidden": 1, "reqd": 1},
   {"fieldname": "company", "fieldtype": "Link", "label": "Company", "options": "Company", "reqd": 1},
-  {"fieldname": "store", "fieldtype": "Link", "label": "Store paid", "options": "Warehouse", "reqd": 1, "in_list_view": 1, "description": "The store Store A pays what it owes (Store B or Store C)"},
-  {"fieldname": "due_now", "fieldtype": "Currency", "label": "Store A owes it now", "read_only": 1},
+  {"fieldname": "store", "fieldtype": "Link", "label": "Store paid", "options": "Warehouse", "reqd": 1, "in_list_view": 1, "description": "The store RG Spare pays what it owes (RG Shop-1 or RG Panel)"},
+  {"fieldname": "due_now", "fieldtype": "Currency", "label": "RG Spare owes it now", "read_only": 1},
   {"fieldname": "amount", "fieldtype": "Currency", "label": "Amount paid", "reqd": 1, "in_list_view": 1},
   {"fieldname": "posting_date", "fieldtype": "Date", "label": "Date", "default": "Today", "reqd": 1},
   {"fieldname": "column_break", "fieldtype": "Column Break"},
-  {"fieldname": "paid_from_account", "fieldtype": "Link", "label": "Store A pays from", "options": "Account", "description": "Empty: Store A's cash"},
+  {"fieldname": "paid_from_account", "fieldtype": "Link", "label": "RG Spare pays from", "options": "Account", "description": "Empty: RG Spare's cash"},
   {"fieldname": "paid_to_account", "fieldtype": "Link", "label": "Store receives in", "options": "Account", "description": "Empty: that store's cash"},
   {"fieldname": "remarks", "fieldtype": "Small Text", "label": "Remarks"},
   {"fieldname": "journal_entry", "fieldtype": "Data", "label": "Journal Entry", "read_only": 1, "no_copy": 1}

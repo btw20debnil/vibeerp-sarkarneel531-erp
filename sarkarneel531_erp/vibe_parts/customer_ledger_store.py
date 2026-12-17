@@ -1,17 +1,17 @@
-"""Order to Cash sheet: a Store C credit sale is booked in that store's own books, then moved to Store A.
+"""Order to Cash sheet: a RG Panel credit sale is booked in that store's own books, then moved to RG Spare.
 
 Each store is its own company (company_stores.py). A credit sale (desk Sales Invoice) made in a Branch company
-(Store C) takes the stock out of that store and books the sale in that company's books: Customer debit, Sales credit,
+(RG Panel) takes the stock out of that store and books the sale in that company's books: Customer debit, Sales credit,
 cost and profit all on the selling store (the invoice's cost centre is the store, its Store column says which store, and
-its remarks say "Sold at Store C").
+its remarks say "Sold at RG Panel").
 When the invoice is submitted, inter_store.py makes the two linked transfer entries by itself, one in each company, so
-the customer's dues move to Store A's books and the selling store is left with "due from Store A". A credit note
+the customer's dues move to RG Spare's books and the selling store is left with "due from RG Spare". A credit note
 (return) of such an invoice carries the store and "Return of a sale at ..." in its remarks, and its transfer is the
 reverse.
-Store B is not in this rule yet: its company has no Store role until its own rules are set up.
-Store A's own sales, sales to another store (the In transit flow) and counter bills keep their own books (they only
+RG Shop-1 is not in this rule yet: its company has no Store role until its own rules are set up.
+RG Spare's own sales, sales to another store (the In transit flow) and counter bills keep their own books (they only
 get the Store column filled with the store that sold). ERPNext does the posting.
-The daily cash a store hands over is entered at Store A with Receive Payment ("Cash sent by store")."""
+The daily cash a store hands over is entered at RG Spare with Receive Payment ("Cash sent by store")."""
 
 import frappe
 from frappe import _
@@ -21,7 +21,7 @@ from sarkarneel531_erp.vibe_parts.credit_sale_store import _stores
 
 
 def ledger_store():
-    """The head company's store (Store A): where the customers' dues are kept."""
+    """The head company's store (RG Spare): where the customers' dues are kept."""
     head = head_company()
     return store_of(head) if head else None
 
@@ -43,7 +43,7 @@ def _is_credit_sale(doc):
 
 
 def _returned_store(doc):
-    """The store (Store C) whose credit sale this credit note returns, else None."""
+    """The store (RG Panel) whose credit sale this credit note returns, else None."""
     if doc.docstatus == 2 or not doc.get("is_return") or not doc.get("return_against") or doc.get("is_pos") or doc.get("is_consolidated"):
         return None
     first = frappe.db.get_value("Sales Invoice", doc.return_against, ["store", "cost_center"], as_dict=True)
@@ -81,7 +81,7 @@ def apply(doc, method=None):
 
 
 def transfer_store(doc):
-    """The store (Store C) whose customer dues this submitted invoice or credit note moves to Store A, else None."""
+    """The store (RG Panel) whose customer dues this submitted invoice or credit note moves to RG Spare, else None."""
     if doc.docstatus != 1 or doc.get("is_pos") or doc.get("is_consolidated"):
         return None
     if not is_branch(doc.company):

@@ -1,8 +1,8 @@
 """A store user sees only the journal entries that touch their own store.
 
 A user linked to a store (user_store: the counter / POS Profile they belong to) can list and open only the Journal Entries
-that have at least one row on that store's cost centre. So a Store C login sees the transfer entry made in Store C, not the
-matching entry made in Store A. A user with no store (the owner, managers) and Store A see everything. A new entry that has
+that have at least one row on that store's cost centre. So a RG Panel login sees the transfer entry made in RG Panel, not the
+matching entry made in RG Spare. A user with no store (the owner, managers) and RG Spare see everything. A new entry that has
 no rows yet is not blocked.
 
 This Frappe treats a has_permission hook that returns None as REFUSED, so it must return True or False."""

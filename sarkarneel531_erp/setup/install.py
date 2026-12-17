@@ -28,7 +28,7 @@ CUSTOM_FIELDS: dict[str, list[dict]] = {
             "in_standard_filter": 1,
             "allow_in_quick_entry": 1,  # shown in ERPNext's new-item pop-up
             "search_index": 1,
-            "description": "The group above the Item Group, filled by itself",
+            "description": "The group under the store group that holds the Item Group, filled by itself",
         },
         {"fieldname": "vibe_group_row_end", "fieldtype": "Section Break", "insert_after": "main_group"},
     ],

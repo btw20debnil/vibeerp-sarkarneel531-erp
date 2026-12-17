@@ -20,12 +20,30 @@
 		return g;
 	};
 
+	// the whole path of the group, e.g. RG Panel > MD > IPD MD, so the store group is visible on the form
+	const show_path = async (frm) => {
+		frm.set_intro("");
+		if (!frm.doc.item_group) return;
+		const path = [];
+		let g = frm.doc.item_group;
+		for (let i = 0; g && i < 20; i++) {
+			if (g === "All Item Groups") break;
+			path.unshift(g);
+			g = await parent_of(g);
+		}
+		if (path.length) frm.set_intro(__("Group path") + ": " + path.map(frappe.utils.escape_html).join(" &rsaquo; "), "blue");
+	};
+
 	frappe.ui.form.on("Item", {
-		refresh: lock,
+		refresh(frm) {
+			lock(frm);
+			show_path(frm);
+		},
 		onload_post_render: lock,
 		async item_group(frm) {
 			const main = frm.doc.item_group ? await main_group_of(frm.doc.item_group) : null;
 			if ((frm.doc.main_group || null) !== main) await frm.set_value("main_group", main);
+			show_path(frm);
 			lock(frm);
 		},
 	});
