@@ -43,7 +43,7 @@ mkdir -p "$CONF"; chmod 700 "$CONF"
 step "System packages"
 run "apt update" sudo apt-get update
 run "installing packages" sudo apt-get install -y git curl ca-certificates gnupg cron build-essential pkg-config \
-  python3-dev python3-venv redis-server xvfb libfontconfig1 wkhtmltopdf libffi-dev libssl-dev
+  python3-dev python3-venv redis-server xvfb libfontconfig1 wkhtmltopdf libffi-dev libssl-dev file
 ok
 
 step "MariaDB 11.8"
