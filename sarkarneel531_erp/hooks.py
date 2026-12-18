@@ -282,3 +282,8 @@ doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get(
 # --- General Ledger: Voucher Type filter ---
 app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_gl_voucher_type2.js")
 override_whitelisted_methods["frappe.desk.query_report.run"] = "sarkarneel531_erp.vibe_parts.report_filters.run"
+
+# --- Selling items that have no cost yet (negative stock) goes through at nil cost ---
+for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note"]:
+    doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(doc_events.get(_dt, {}).get("before_validate"),
+                                                                "sarkarneel531_erp.vibe_parts.negative_stock.apply")
