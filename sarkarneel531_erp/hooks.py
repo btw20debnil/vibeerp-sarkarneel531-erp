@@ -60,9 +60,7 @@ for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales I
                    ("Supplier Payment", "public/js/vibe_supplier_payment2.js"),
                    ("Customer Payment", "public/js/vibe_customer_payment.js"),
                    # the customer's last rate for an item fills in the rate
-                   ("Sales Order", "public/js/vibe_last_rate.js"), ("Sales Invoice", "public/js/vibe_last_rate.js"),
-                   # Quantity on a Sales Invoice line is worked out in the browser (no server round trips)
-                   ("Sales Invoice", "public/js/vibe_fast_qty.js")]:
+                   ("Sales Order", "public/js/vibe_last_rate.js"), ("Sales Invoice", "public/js/vibe_last_rate.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # The Stock Query button and Alt+S on the bill forms come from vibe_stock_query2.js (app_include_js).
