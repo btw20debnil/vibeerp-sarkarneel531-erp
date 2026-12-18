@@ -31,3 +31,13 @@ Pre-commit is configured to use the following tools for checking and formatting 
 ### License
 
 mit
+
+## Install on Ubuntu 24.04 (also Windows 11 with WSL2)
+
+```
+git clone https://github.com/btw20debnil/vibeerp-sarkarneel531-erp.git
+cd vibeerp-sarkarneel531-erp && bash install.sh
+```
+
+Makes a Frappe 16 bench in `~/rgspare-bench` with ERPNext, this app and an empty site `rgspare.localhost`. Start it with
+`~/rgspare-bench/start.sh` and open http://localhost:8000. Items are loaded afterwards with Item > Upload items.
