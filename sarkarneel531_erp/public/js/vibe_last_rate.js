@@ -10,6 +10,7 @@
 		const s = state[cdn];
 		const row = locals[cdt] && locals[cdt][cdn];
 		if (!s || !row || row.item_code !== s.item || Date.now() > s.until || !flt(s.rate)) return;
+		if (window.vibe_typed && window.vibe_typed(cdn, "rate") !== undefined) return; // the person typed a rate: that one stays
 		if (flt(row.price_list_rate) !== flt(s.rate)) {
 			frappe.model.set_value(cdt, cdn, "price_list_rate", s.rate);
 		} else if (flt(row.rate) !== flt(s.rate)) {

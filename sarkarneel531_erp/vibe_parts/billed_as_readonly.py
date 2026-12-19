@@ -7,7 +7,7 @@ LINES = ["Quotation Item", "Sales Order Item", "Delivery Note Item", "Sales Invo
 
 
 def apply():
-    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
     for dt in LINES:
         if frappe.get_meta(dt).has_field("custom_billed_as"):

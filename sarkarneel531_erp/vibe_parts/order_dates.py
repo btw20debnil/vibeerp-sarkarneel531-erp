@@ -6,12 +6,13 @@ import frappe
 def hide_delivery_date():
     """Hide Delivery Date (Sales Order) and Required By (Purchase Order), on the order and its lines. The date is still
     filled (the order date) so ERPNext's own check passes."""
-    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
     for doctype, field in (("Sales Order", "delivery_date"), ("Sales Order Item", "delivery_date"),
                            ("Purchase Order", "schedule_date"), ("Purchase Order Item", "schedule_date")):
-        make_property_setter(doctype, field, "hidden", "1", "Check")
+        # not mandatory first: ERPNext refuses to hide a box that is still mandatory
         make_property_setter(doctype, field, "reqd", "0", "Check")
+        make_property_setter(doctype, field, "hidden", "1", "Check")
 
 
 def fill_delivery_date(doc, method=None):

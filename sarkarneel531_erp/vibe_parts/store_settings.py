@@ -24,8 +24,21 @@ def setup():
     if not frappe.db.get_default(MARKER):
         apply_site_settings()
         frappe.db.set_default(MARKER, "1")
+    line_by_line()
     apply_companies()
     frappe.db.commit()
+
+
+def line_by_line():
+    """When an item is picked, ERPNext 16 sends the whole document to the server and writes the whole answer back, over
+    anything typed on any line in the meantime. Its older way (a box in Selling Settings) looks up that one line only.
+    Switched on once per site; a person can switch it off again."""
+    marker = "vibe_line_by_line"
+    field = "use_legacy_js_reactivity"
+    if frappe.db.get_default(marker) or not frappe.get_meta("Selling Settings").has_field(field):
+        return
+    frappe.db.set_single_value("Selling Settings", field, 1)
+    frappe.db.set_default(marker, "1")
 
 
 def apply_site_settings():

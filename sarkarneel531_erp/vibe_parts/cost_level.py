@@ -3,7 +3,7 @@ cost roles get it. Cashier and the Sales and Purchase Executive also get read on
 screens read it; no cost in it)."""
 
 import frappe
-from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
 PRIVATE_LEVEL = 7
 COST_LINE_FIELDS = ["valuation_rate", "incoming_rate", "margin_type", "margin_rate_or_amount", "rate_with_margin", "base_rate_with_margin"]

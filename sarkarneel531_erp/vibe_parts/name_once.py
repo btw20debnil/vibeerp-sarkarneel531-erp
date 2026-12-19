@@ -5,7 +5,7 @@ alias table. Nothing is renamed or removed in the database, existing records are
 
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
-from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
 LINE_DOCTYPES = [
     "Quotation Item", "Sales Order Item", "Delivery Note Item", "Sales Invoice Item", "POS Invoice Item",

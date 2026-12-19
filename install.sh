@@ -21,7 +21,7 @@ LOG="$HOME/rgspare-install-$(date +%Y%m%d-%H%M%S).log"
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 
 if [ -t 1 ]; then B=$'\e[1m'; G=$'\e[32m'; R=$'\e[31m'; N=$'\e[0m'; else B=; G=; R=; N=; fi
-STEP=0; TOTAL=8
+STEP=0; TOTAL=9
 step() { STEP=$((STEP + 1)); printf '\n%s[%d/%d] %s%s\n' "$B" "$STEP" "$TOTAL" "$1" "$N"; echo "== $1" >>"$LOG"; }
 ok()   { printf '   %sdone%s\n' "$G" "$N"; }
 skip() { printf '   %salready done%s\n' "$G" "$N"; }
@@ -103,6 +103,10 @@ if [ ! -d "$BENCH/apps/erpnext" ]; then
   fi
 fi
 [ -d "$BENCH/apps/sarkarneel531_erp" ] || run "bench get-app RG Spare" inenv "cd '$BENCH' && bench get-app '$APP_REPO' --branch $APP_BRANCH --skip-assets"
+# an earlier run stopped before the site was made: take the latest copy of the app, as the old one may be why it stopped
+if [ ! -f "$BENCH/sites/$SITE/.rgspare-ok" ]; then
+  run "latest RG Spare app" bash -c "cd '$BENCH/apps/sarkarneel531_erp' && git fetch -q --depth 1 '$APP_REPO' '$APP_BRANCH' && git reset -q --hard FETCH_HEAD"
+fi
 ok
 
 step "The site"
@@ -121,15 +125,21 @@ if [ -f "$BENCH/sites/$SITE/.rgspare-ok" ]; then skip; else
   inenv "cd '$BENCH' && bench drop-site $SITE --force --db-root-password '$DBPW' --no-backup" >>"$LOG" 2>&1 || true
   run "creating the site" inenv "cd '$BENCH' && bench new-site $SITE --db-root-username root --db-root-password '$DBPW' --admin-password '$ADMINPW'"
   run "installing ERPNext" inenv "cd '$BENCH' && bench --site $SITE install-app erpnext"
+  # one password for the three store logins; left empty, Administrator sets them later (User list)
+  STOREPW="${RGSPARE_STORE_PASSWORD:-}"
+  if [ -z "$STOREPW" ] && [ -t 0 ]; then read -rsp "   Choose a password for the Store A, B and C logins (Enter to skip): " STOREPW; echo; fi
+  if [ -n "$STOREPW" ]; then STOREPW="$STOREPW" SITECONF="$BENCH/sites/$SITE/site_config.json" python3 -c 'import json,os;p=os.environ["SITECONF"];d=json.load(open(p));d["store_login_password"]=os.environ["STOREPW"];json.dump(d,open(p,"w"),indent=1)'; fi
   run "installing the RG Spare app" inenv "cd '$BENCH' && bench --site $SITE install-app sarkarneel531_erp"
   inenv "cd '$BENCH' && bench use $SITE" >>"$LOG" 2>&1
+  # the logins are made: the password is not kept in the site's config
+  SITECONF="$BENCH/sites/$SITE/site_config.json" python3 -c 'import json,os;p=os.environ["SITECONF"];d=json.load(open(p));d.pop("store_login_password",None);json.dump(d,open(p,"w"),indent=1)'
   touch "$BENCH/sites/$SITE/.rgspare-ok"
   ok
 fi
 
 step "First setup (the three companies, stores and settings)"
 if [ -f "$BENCH/sites/$SITE/.rgspare-first" ]; then skip; else
-  if inenv "cd '$BENCH' && bench --site $SITE execute sarkarneel531_erp.vibe_parts.first_setup.run" >>"$LOG" 2>&1; then
+  if inenv "cd '$BENCH' && bench --site $SITE execute sarkarneel531_erp.vibe_parts.first_setup.auto" >>"$LOG" 2>&1; then
     touch "$BENCH/sites/$SITE/.rgspare-first"; ok
   else
     printf '   %sNot finished%s (the install itself is fine). After it ends run:\n   cd %s && bench --site %s execute sarkarneel531_erp.vibe_parts.first_setup.run\n   and send the last lines of %s if it shows an error.\n' "$B" "$N" "$BENCH" "$SITE" "$LOG"

@@ -5,7 +5,7 @@ GST Category gets Unregistered (the business charges no GST). The tab, section a
 Supplier Name stay visible."""
 
 import frappe
-from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
 DT = "Supplier"
 KEEP = "supplier_name"

@@ -32,6 +32,23 @@ Pre-commit is configured to use the following tools for checking and formatting 
 
 mit
 
+## Put it on Frappe Cloud
+
+1. Frappe Cloud → **Benches → New** (a private bench), Frappe version 16.
+2. In the bench: **Apps → Add App → ERPNext**, then **Add App → Add from GitHub** and pick this repository, branch `main`. Deploy.
+3. Make a site on that bench with **both** apps: ERPNext and this one.
+4. Open the site. The setup wizard is already done. The site has:
+   - the companies RG Spare (RGS), RG Panel (RGP) and RG Shop-1 (RGSH), each with its own warehouse and cost centre
+   - the store settings (sharing, negative stock, over billing, units, hidden boxes)
+   - the logins `storea.test@example.com`, `storeb.test@example.com` and `storec.test@example.com`, each limited to its own store
+5. Log in as Administrator, open each store user and fill in **New Password**. No password is kept in this repository.
+   (Or, before adding this app to a site, put `store_login_password` in the site's config: the three logins are made with it.
+   Remove it from the config afterwards.)
+6. Items: log in as the store and use **Item → Upload items**.
+
+The automatic setup runs only on an empty site. A site that already has other companies is left as it is. If it could not finish,
+the reason is in the Error Log and the next migrate tries again.
+
 ## Install on Ubuntu 24.04 (also Windows 11 with WSL2)
 
 ```

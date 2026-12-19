@@ -4,6 +4,7 @@ app_publisher = "Neel Sarkar"
 app_description = "Neel Sarkar customisations"
 app_email = "sarkarneel531@gmail.com"
 app_license = "mit"
+required_apps = ["erpnext"]
 
 
 def _vp_list(v):
@@ -85,6 +86,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_item_names2.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
+    "/assets/sarkarneel531_erp/js/vibe_keep_typed.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
@@ -324,3 +326,13 @@ def _vp_tag(url):
 
 app_include_js = [_vp_tag(u) for u in _vp_list(app_include_js)]
 app_include_css = [_vp_tag(u) for u in _vp_list(app_include_css)]
+
+# a new, empty site is set up by itself (companies, settings, store logins): last of all, when everything else is in place
+after_sync = ["sarkarneel531_erp.vibe_parts.first_setup.auto"]
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.first_setup.auto")
+
+# a new, moved or deleted item group: every store login's list of allowed groups is worked out again
+for _ev in ("after_insert", "on_update", "after_rename", "after_delete"):
+    doc_events.setdefault("Item Group", {})[_ev] = _vp_add(
+        doc_events.get("Item Group", {}).get(_ev), "sarkarneel531_erp.vibe_parts.group_cache.forget"
+    )
