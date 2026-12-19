@@ -490,7 +490,10 @@
 				}
 			});
 		};
-		new MutationObserver(() => hide()).observe(document.body, { childList: true, subtree: true });
+		// the page changes all the time while typing: run the sidebar tidy-up at most once in a while, not on every change
+		let hideTimer = null;
+		new MutationObserver(() => { if (hideTimer) return; hideTimer = setTimeout(() => { hideTimer = null; hide(); }, 400); })
+			.observe(document.body, { childList: true, subtree: true });
 
 		kinds.forEach((k) => {
 			frappe.ui.form.on(k.doctype, {
