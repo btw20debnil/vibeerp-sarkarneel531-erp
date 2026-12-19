@@ -397,7 +397,7 @@
 			customer.set_value(pf.customer);
 			recalc();
 			mode();
-			note(__("Lines from the order {0}. Change anything you need, then {1}.", [pf.sales_order || "", __(cfg.add)]));
+			note("");
 		}
 
 		function reset_quiet() {
