@@ -176,7 +176,7 @@
 			if (list && (arrowed || isRecord(list))) {
 				stop();
 				pickLine(list);
-				return setTimeout(() => forward(grid, row, fieldname), 700);
+				return forward(grid, row, fieldname);
 			}
 			if (!list && !reopened) {
 				// the list was closed (Esc, a redraw): ask for it again
@@ -193,7 +193,7 @@
 		step();
 	};
 
-	// Tab or Enter in an item box after typing. The list is picked from the moment it belongs to the text as typed (Frappe
+	// Tab or Enter in a line's link box (item, warehouse, unit...) after typing. The list is picked from the moment it belongs to the text as typed (Frappe
 	// keeps each list under the text it was fetched for) and its highlighted line matches; until then the key waits for it,
 	// so a quick Tab is never lost and never takes a line from the list of a shorter text.
 	const plain = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -203,10 +203,16 @@
 		const text = t.value;
 		const started = Date.now();
 		let quietSince = 0;
+		let asked = false;
 		const stop = () => { waiting = null; };
 		const step = () => {
 			if (document.activeElement !== t || t.value !== text) return stop();
-			const cache = ctl.$input && ctl.$input.cache && ctl.$input.cache.Item;
+			const of = ctl.get_options ? ctl.get_options() : ctl.df.options;
+			const cache = ctl.$input && ctl.$input.cache && ctl.$input.cache[of];
+			if (of !== "Item" && !asked && (!cache || cache[text] == null)) {
+				asked = true; // only the item box searches at once; the others wait half a second after the last key
+				ctl.on_input && ctl.on_input();
+			}
 			const list = cache && cache[text] != null ? openList(t, ctl) : null;
 			const usableLine = list && isRecord(list);
 			const at = list && list.aw && list.aw.suggestions && list.aw.suggestions[Array.prototype.indexOf.call(list.ul.children, list.li)];
@@ -249,8 +255,13 @@
 		const list = row ? boxes(row) : [];
 		if (list.length > 1) return go(list[last ? list.length - 1 : 0]);
 		const gr = grid.grid_rows_by_docname && grid.grid_rows_by_docname[name];
-		if (gr && gr.activate && tries % 4 === 1) gr.activate();
-		if (tries < 12) setTimeout(() => focusLine(grid, name, last, tries + 1), 120);
+		if (gr && gr.activate && tries % 20 === 1) gr.activate();
+		if (tries < 100) setTimeout(() => focusLine(grid, name, last, tries + 1), 15);
+	};
+	// Going to another line redraws this one: leave the box first, so what was typed in it is entered.
+	const leaveBox = () => {
+		const a = document.activeElement;
+		if (a && a.blur && a.closest && a.closest(".grid-row")) a.blur();
 	};
 	const lineAt = (grid, row, step) => {
 		const rows = grid.grid_rows || [];
@@ -261,22 +272,22 @@
 	const forward = (grid, row, fieldname) => {
 		const to = neighbour(row, fieldname, 1);
 		if (to) return go(to);
+		leaveBox();
 		const next = lineAt(grid, row, 1);
 		if (next) {
 			next.activate && next.activate();
 			return focusLine(grid, next.doc.name);
 		}
-		grid.add_new_row(null, null, true);
-		setTimeout(() => {
-			const added = (grid.grid_rows || []).slice(-1)[0];
-			if (added && added.doc) focusLine(grid, added.doc.name);
-		}, 200);
+		const made = grid.add_new_row(null, null, true);
+		const added = (made && made.name && made) || ((grid.grid_rows || []).slice(-1)[0] || {}).doc;
+		if (added) focusLine(grid, added.name);
 	};
 	const back = (grid, row, fieldname) => {
 		const to = neighbour(row, fieldname, -1);
 		if (to) return go(to);
 		const prev = lineAt(grid, row, -1);
 		if (prev) {
+			leaveBox();
 			prev.activate && prev.activate();
 			focusLine(grid, prev.doc.name, true);
 		}
@@ -315,7 +326,7 @@
 				return;
 			}
 			// any other Tab is the browser's own
-			if (!box || !touched || !t.value.trim() || !box.awesomplete || box.df?.fieldtype !== "Link" || box.df.options !== "Item") return;
+			if (!box || !touched || !t.value.trim() || !box.awesomplete || box.df?.fieldtype !== "Link") return;
 			e.preventDefault();
 			e.stopPropagation();
 			if (!e.repeat) enterItem(t, line, table, field, box);
@@ -353,7 +364,7 @@
 		if (grid && touched && t.value.trim() && ctl && ctl.awesomplete && ctl.df && ctl.df.fieldtype === "Link") {
 			e.preventDefault();
 			e.stopPropagation();
-			if (!e.repeat) (ctl.df.options === "Item" ? enterItem : enterLink)(t, row, grid, fieldname, ctl);
+			if (!e.repeat) enterItem(t, row, grid, fieldname, ctl);
 			return;
 		}
 		const list = openList(t, ctl);
@@ -371,14 +382,14 @@
 				const stillOpen = list.ul.isConnected && !list.ul.hasAttribute("hidden") && list.ul.children.length;
 				if (stillOpen || (!t.value && !before)) pickLine(list);
 			}, 80);
-			if (grid) setTimeout(() => forward(grid, row, fieldname), 700);
+			if (grid) setTimeout(() => forward(grid, row, fieldname), 100);
 			return;
 		}
 		if (!grid) return;
 		// nothing typed or arrowed here: keep the value as it is (an open dropdown must not change it) and move on
 		e.preventDefault();
 		e.stopPropagation();
-		if (touched) t.dispatchEvent(new Event("change", { bubbles: true }));
-		setTimeout(() => forward(grid, row, fieldname), touched ? 150 : 0);
+		// leaving the box enters what was typed, exactly as Tab does (a made-up "change" here would not count as typed)
+		forward(grid, row, fieldname);
 	}, true);
 })();
