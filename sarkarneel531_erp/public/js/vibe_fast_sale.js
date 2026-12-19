@@ -61,7 +61,6 @@
 				<div class="fs-bottom"><div class="fs-total"></div><div><button class="btn btn-default btn-sm fs-clear">${__("Clear")}</button> <button class="btn btn-default fs-submit" hidden>${__("Save & submit")}</button> <button class="btn btn-primary fs-add">${__("Add invoice")}</button></div></div>
 				<div class="fs-msg"></div>
 				<div class="fs-edit-note text-muted" hidden></div>
-				<div class="fs-drafts"></div>
 			</div>
 			<div class="fs-done" hidden></div>`);
 		const $main = $root.find(".fs-main"), $done = $root.find(".fs-done"), $tbody = $root.find("tbody"), $msg = $root.find(".fs-msg");
@@ -319,16 +318,7 @@
 			list_drafts();
 		}
 
-		function list_drafts() {
-			frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.drafts", type: "GET" }).then((r) => {
-				const rows = r.message || [];
-				const $d = $root.find(".fs-drafts").empty();
-				if (!rows.length) return;
-				$d.append(`<h5>${__("Your drafts (click one to open the invoice)")}</h5>`);
-				rows.forEach((x) => $d.append($(`<div class="fs-d"><span>${esc(x.name)} · ${esc(x.customer)}</span><span>${money(x.grand_total)}</span></div>`).data("name", x.name).on("click", () => frappe.set_route("Form", "Sales Invoice", x.name))));
-				mode();
-			});
-		}
+		const list_drafts = () => {};
 
 		// bring a saved draft into the table to edit it
 		async function open_draft(name) {
