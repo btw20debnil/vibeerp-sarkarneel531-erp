@@ -313,7 +313,7 @@ for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note"]:
 def _vp_tag(url):
     import os
 
-    if not url.startswith("/assets/sarkarneel531_erp/js/"):
+    if not url.startswith(("/assets/sarkarneel531_erp/js/", "/assets/sarkarneel531_erp/css/")):
         return url
     path = url.split("?")[0].replace("/assets/sarkarneel531_erp/", "")
     try:
@@ -324,3 +324,4 @@ def _vp_tag(url):
 
 
 app_include_js = [_vp_tag(u) for u in _vp_list(app_include_js)]
+app_include_css = [_vp_tag(u) for u in _vp_list(app_include_css)]

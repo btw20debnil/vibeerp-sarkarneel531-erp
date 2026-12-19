@@ -1,12 +1,5 @@
-// Sales Invoice entry screen: blue "Item Name", S.N. heading, credit status under the customer.
+// Sales Invoice entry screen: S.N. heading, credit status under the customer.
 (() => {
-	if (!document.getElementById("vibe-sales-entry-css")) {
-		const st = document.createElement("style");
-		st.id = "vibe-sales-entry-css";
-		st.textContent = '[data-fieldname="custom_billed_as"] .static-area, [data-fieldname="custom_billed_as"] input, [data-fieldname="custom_billed_as"] .ellipsis { color: #1a4fd8 !important; }';
-		document.head.appendChild(st);
-	}
-
 	const showCredit = (frm) => {
 		if (!frm.doc.customer) {
 			frm.set_df_property("customer", "description", "");

@@ -12,3 +12,15 @@
 .shortcut-widget-box[data-widget-label="Taxes"], .widget.shortcut-widget-box[aria-label="Taxes"] {
 	display: none !important;
 }
+
+/* "Billed as" on document lines is filled by itself: grey like Grand Total, whether or not the line is being edited. */
+.form-grid .grid-body .data-row [data-fieldname="custom_billed_as"].grid-static-col {
+	background-color: var(--disabled-control-bg);
+}
+.form-grid .grid-body .data-row [data-fieldname="custom_billed_as"] .static-area,
+.form-grid .grid-body .data-row [data-fieldname="custom_billed_as"] input:disabled {
+	background-color: transparent;
+	color: var(--disabled-text-color);
+	-webkit-text-fill-color: var(--disabled-text-color);
+	cursor: default;
+}

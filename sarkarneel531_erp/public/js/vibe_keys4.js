@@ -60,6 +60,36 @@
 		fresh = null;
 	}, true);
 
+	// ERPNext's answer for an item arrives a moment after the cursor has moved on and writes its own quantity (1) and rate
+	// into the line. A number box the user is typing in keeps what is typed: it goes into the line when they leave the box.
+	let typing = null;
+	const release = () => {
+		if (typing) delete typing.select;
+		typing = null;
+	};
+	document.addEventListener("input", (e) => {
+		const t = e.target;
+		if (!e.isTrusted || t === typing || !typeable(t) || !t.closest(".grid-row")) return;
+		release();
+		typing = t;
+		// the form selects the text of the current box again after that answer, and the next key would replace it
+		t.select = () => {};
+	}, true);
+	["change", "focusin", "focusout"].forEach((ev) => document.addEventListener(ev, release, true));
+	const held = (input) => !!input && typing === input && document.activeElement === input;
+	{
+		// the class that really holds the method (ERPNext puts a class of its own in place of ControlData, for phone numbers)
+		let proto = frappe.ui.form.ControlInt && frappe.ui.form.ControlInt.prototype;
+		while (proto && !Object.prototype.hasOwnProperty.call(proto, "set_formatted_input")) proto = Object.getPrototypeOf(proto);
+		if (proto) {
+			const own = proto.set_formatted_input;
+			proto.set_formatted_input = function () {
+				if (held(this.input) && ["Int", "Float", "Currency", "Percent"].includes(this.df?.fieldtype)) return;
+				return own.apply(this, arguments);
+			};
+		}
+	}
+
 	const gridOf = (row) => {
 		const wrap = row.closest('.frappe-control[data-fieldtype="Table"]');
 		const fn = wrap && wrap.getAttribute("data-fieldname");
@@ -163,6 +193,45 @@
 		step();
 	};
 
+	// Tab or Enter in an item box after typing. The list is picked from the moment it belongs to the text as typed (Frappe
+	// keeps each list under the text it was fetched for) and its highlighted line matches; until then the key waits for it,
+	// so a quick Tab is never lost and never takes a line from the list of a shorter text.
+	const plain = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+	const enterItem = (t, row, grid, fieldname, ctl) => {
+		if (waiting === t) return;
+		waiting = t;
+		const text = t.value;
+		const started = Date.now();
+		let quietSince = 0;
+		const stop = () => { waiting = null; };
+		const step = () => {
+			if (document.activeElement !== t || t.value !== text) return stop();
+			const cache = ctl.$input && ctl.$input.cache && ctl.$input.cache.Item;
+			const list = cache && cache[text] != null ? openList(t, ctl) : null;
+			const usableLine = list && isRecord(list);
+			const at = list && list.aw && list.aw.suggestions && list.aw.suggestions[Array.prototype.indexOf.call(list.ul.children, list.li)];
+			const matches = at && [at.label, String(at.value).split("::")[0]].some((v) => plain(v).includes(plain(text)));
+			const busy = !cache || cache[text] == null || (frappe.request && frappe.request.ajax_count > 0);
+			if (busy) quietSince = 0;
+			else if (!quietSince) quietSince = Date.now();
+			const settled = quietSince && Date.now() - quietSince > 250;
+			if (usableLine && (arrowed || matches || settled)) {
+				stop();
+				pickLine(list);
+				return forward(grid, row, fieldname);
+			}
+			if (!settled && Date.now() - started < 8000) return setTimeout(step, 15);
+			stop();
+			if (cache && cache[text] != null && !list) {
+				// the list was closed (Esc): the slower way asks for it again
+				return enterLink(t, row, grid, fieldname, ctl);
+			}
+			frappe.show_alert({ message: __("Nothing matches {0}", [frappe.utils.escape_html(text)]), indicator: "orange" });
+			t.select();
+		};
+		step();
+	};
+
 	// Open a line and put the cursor in its first (or last) box.
 	const focusLine = (grid, name, last, tries = 0) => {
 		const row = document.querySelector(`.grid-row[data-name="${name}"]`);
@@ -224,6 +293,19 @@
 		// typing into a box just moved into replaces its value, even one filled in after the cursor arrived
 		if (e.key.length === 1) { if (fresh === t && t.select) t.select(); return; }
 
+		if (e.key === "Tab" && !e.shiftKey) {
+			const line = t.closest(".grid-row");
+			const table = line && window.cur_frm && DOCTYPES.includes(cur_frm.doctype) && gridOf(line);
+			const field = t.closest("[data-fieldname]")?.getAttribute("data-fieldname");
+			const box = table && controlOf(line, field);
+			// any other Tab is the browser's own
+			if (!box || !touched || !t.value.trim() || !box.awesomplete || box.df?.fieldtype !== "Link" || box.df.options !== "Item") return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (!e.repeat) enterItem(t, line, table, field, box);
+			return;
+		}
+
 		// Shift+Backspace is left to the browser, so it erases as usual
 		if ((e.key !== "Enter" && e.key !== "Backspace") || e.shiftKey) return;
 		const row = t.closest(".grid-row");
@@ -250,7 +332,7 @@
 		if (grid && touched && t.value.trim() && ctl && ctl.awesomplete && ctl.df && ctl.df.fieldtype === "Link") {
 			e.preventDefault();
 			e.stopPropagation();
-			if (!e.repeat) enterLink(t, row, grid, fieldname, ctl);
+			if (!e.repeat) (ctl.df.options === "Item" ? enterItem : enterLink)(t, row, grid, fieldname, ctl);
 			return;
 		}
 		const list = openList(t, ctl);
