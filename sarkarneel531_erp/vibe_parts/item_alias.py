@@ -139,6 +139,16 @@ def _user_warehouse():
     return None
 
 
+def _own_items(item):
+    """Only the items of the login's store and of the stores that share items with it."""
+    from sarkarneel531_erp.vibe_parts.store_sharing import MARK, mark_values, my_store, visible_stores
+
+    store = my_store()
+    if not store:
+        return item.disabled == 0
+    return item[MARK["Item"]].isin(mark_values("Item", visible_stores("Item", store)) or [""])
+
+
 def _matching_items(q, words):
     """Up to 20 enabled items that contain the typed text, or every typed word in any order. Exact names come first,
     then names starting with the text, then names containing it, then the any-order matches."""
@@ -155,6 +165,7 @@ def _matching_items(q, words):
         .select(item.name, item.item_code, item.item_name, item.custom_aliases)
         .where(item.disabled == 0)
         .where(contains | all_words)
+        .where(_own_items(item))
         .orderby(rank)
         .orderby(item.item_name)
         .limit(20)

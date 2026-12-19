@@ -9,10 +9,15 @@ def hide_delivery_date():
     from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
     for doctype, field in (("Sales Order", "delivery_date"), ("Sales Order Item", "delivery_date"),
-                           ("Purchase Order", "schedule_date"), ("Purchase Order Item", "schedule_date")):
+                           ("Purchase Order", "schedule_date"), ("Purchase Order Item", "schedule_date"),
+                           ("Purchase Order Item", "expected_delivery_date")):
         # not mandatory first: ERPNext refuses to hide a box that is still mandatory
         make_property_setter(doctype, field, "reqd", "0", "Check")
         make_property_setter(doctype, field, "hidden", "1", "Check")
+        # and not as a column, a filter or a line on the print either
+        make_property_setter(doctype, field, "in_list_view", "0", "Check")
+        make_property_setter(doctype, field, "in_standard_filter", "0", "Check")
+        make_property_setter(doctype, field, "print_hide", "1", "Check")
 
 
 def fill_delivery_date(doc, method=None):

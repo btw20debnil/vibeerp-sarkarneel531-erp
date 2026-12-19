@@ -32,7 +32,11 @@ def _patch():
 def run(report_name: str, filters=None, user=None, ignore_prepared_report: bool = False, custom_columns=None,
         is_tree: bool = False, parent_field=None, are_default_filters: bool = True, js_filters=None):
     """ERPNext's own report run, with the General Ledger's Voucher Type filter handled first."""
+    from sarkarneel531_erp.vibe_parts.store_walls import _for_report
+
     flt = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
+    if isinstance(flt, dict):
+        flt = _for_report(report_name, dict(flt))  # another store's company, warehouse, item or party is refused
     vt = flt.get("voucher_type") if report_name == "General Ledger" and isinstance(flt, dict) else None
     if vt:
         _patch()

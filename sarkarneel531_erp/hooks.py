@@ -336,3 +336,14 @@ for _ev in ("after_insert", "on_update", "after_rename", "after_delete"):
     doc_events.setdefault("Item Group", {})[_ev] = _vp_add(
         doc_events.get("Item Group", {}).get(_ev), "sarkarneel531_erp.vibe_parts.group_cache.forget"
     )
+
+# --- The last gaps between the stores: item prices, contacts, addresses and reports (store_walls.py) ---
+permission_query_conditions["Item Price"] = _vp_add(permission_query_conditions.get("Item Price"), "sarkarneel531_erp.vibe_parts.store_walls.item_price_conditions")
+has_permission["Item Price"] = _vp_add(has_permission.get("Item Price"), "sarkarneel531_erp.vibe_parts.store_walls.item_price_has_permission")
+for _dt, _p in [("Contact", "contact"), ("Address", "address")]:
+    permission_query_conditions[_dt] = _vp_add(permission_query_conditions.get(_dt), f"sarkarneel531_erp.vibe_parts.store_walls.{_p}_conditions")
+    has_permission[_dt] = _vp_add(has_permission.get(_dt), "sarkarneel531_erp.vibe_parts.store_walls.party_record_has_permission")
+override_whitelisted_methods["frappe.desk.query_report.export_query"] = "sarkarneel531_erp.vibe_parts.store_walls.export_query"
+
+# an order has no delivery date here, so the list never calls it Overdue
+doctype_list_js["Sales Order"] = _vp_add(doctype_list_js.get("Sales Order"), "public/js/vibe_no_overdue_list.js")

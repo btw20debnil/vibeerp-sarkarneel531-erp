@@ -12,7 +12,7 @@ def all_matches(txt: str = ""):
     q = _norm(txt)
     if len(q) < 2:
         return []
-    items = frappe.get_all("Item", filters={"disabled": 0, SEARCH: ["like", f"%{q}%"]},
+    items = frappe.get_list("Item", filters={"disabled": 0, SEARCH: ["like", f"%{q}%"]},
                            fields=["item_code", "item_name", "custom_aliases"], limit_page_length=0)
     return [{"item_code": i.item_code, "item_name": i.item_name or i.item_code,
              "aliases": [{"name": a} for a in _split_aliases(i.custom_aliases)]} for i in items]
