@@ -72,11 +72,12 @@ for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales I
 # --- Stock Query, no tax on screens, item box and Billed as ---
 app_include_js = _vp_add(
     app_include_js,
+    "/assets/sarkarneel531_erp/js/vibe_auto_refresh.js",
     "/assets/sarkarneel531_erp/js/vibe_item_names2.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
-    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js?v=20261219f",
+    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",
@@ -297,3 +298,20 @@ override_whitelisted_methods["frappe.desk.query_report.run"] = "sarkarneel531_er
 for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note"]:
     doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(doc_events.get(_dt, {}).get("before_validate"),
                                                                 "sarkarneel531_erp.vibe_parts.negative_stock.apply")
+
+
+# every script of this app is loaded with its file time in the address, so a changed file is always fetched afresh
+def _vp_tag(url):
+    import os
+
+    if not url.startswith("/assets/sarkarneel531_erp/js/"):
+        return url
+    path = url.split("?")[0].replace("/assets/sarkarneel531_erp/", "")
+    try:
+        stamp = int(os.path.getmtime(os.path.join(os.path.dirname(__file__), "public", path)))
+    except OSError:
+        return url
+    return f"{url.split('?')[0]}?v={stamp}"
+
+
+app_include_js = [_vp_tag(u) for u in _vp_list(app_include_js)]
