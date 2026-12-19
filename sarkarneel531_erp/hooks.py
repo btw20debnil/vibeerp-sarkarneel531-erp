@@ -76,7 +76,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
-    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js?v=20261219c",
+    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js?v=20261219d",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",

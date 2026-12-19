@@ -291,8 +291,8 @@
 
 		function mode() {
 			$add.text(draft ? __("Save changes") : __(cfg.add));
-			$submit.prop("hidden", !draft);
-			$note.prop("hidden", !draft).text(draft ? __("Editing draft {0}. Save changes keeps it as a draft; Save & submit submits it.", [draft]) : "");
+			$submit.prop("hidden", true); // submitting is done on the form
+			$note.prop("hidden", !draft).text(draft ? __("Editing draft {0}. Save changes keeps it as a draft and opens the form, where you submit it.", [draft]) : "");
 			$root.find(".fs-d").each(function () { $(this).toggleClass("on", $(this).data("name") === draft); });
 		}
 
@@ -350,7 +350,7 @@
 
 		// bring a saved draft into the table to edit it
 		async function open_draft(name) {
-			const r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.load_draft", type: "GET", args: { name }, freeze: true });
+			const r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.load_draft", type: "GET", args: { name, doctype: cfg.doctype }, freeze: true });
 			const d = r.message;
 			$done.prop("hidden", true).empty();
 			$main.prop("hidden", false);
@@ -435,9 +435,15 @@
 		$root.on("keydown", (e) => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); save(false); } });
 		recalc();
 		setTimeout(() => customer.$input && focus(customer.$input), 300);
+		const apply_edit = () => {
+			const n = window.vibe_fast_edit;
+			if (n && n.doctype === cfg.doctype) { window.vibe_fast_edit = null; open_draft(n.name); }
+		};
 		apply_prefill();
+		apply_edit();
 		$root.closest(".page-container").on("show", () => {
 			apply_prefill();
+			apply_edit();
 			if ($main.prop("hidden")) return;
 			list_drafts();
 			setTimeout(() => customer.$input && focus(customer.$input), 150);
@@ -483,6 +489,13 @@
 			frappe.ui.form.on(k.doctype, {
 				refresh(frm) {
 					if (!frm.is_new()) frm.add_custom_button(__(k.fresh), () => frappe.set_route(k.route));
+					if (!frm.is_new() && frm.doc.docstatus === 0) {
+						frm.add_custom_button(__("Edit in Fast Entry"), () => {
+							const go = () => { window.vibe_fast_edit = { doctype: k.doctype, name: frm.doc.name }; frappe.set_route(k.route); };
+							frm.is_dirty() ? frm.save().then(go) : go();
+						});
+						frm.change_custom_button_type(__("Edit in Fast Entry"), null, "primary");
+					}
 					const items = frm.doc.items || [];
 					const blank = frm.is_new() && !frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from && !items.some((r) => r.item_code);
 					if (blank && store) return frappe.set_route(k.route);

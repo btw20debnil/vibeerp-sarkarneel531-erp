@@ -144,9 +144,9 @@ def drafts():
 
 
 @frappe.whitelist(methods=["GET"])
-def load_draft(name: str):
+def load_draft(name: str, doctype: str = "Sales Invoice"):
     """A draft's customer and lines, to edit it on the Fast Sale page."""
-    doc = frappe.get_doc("Sales Invoice", name)
+    doc = frappe.get_doc(_kind(doctype), name)
     doc.check_permission("write")
     if doc.docstatus != 0:
         frappe.throw(frappe._("{0} is already submitted, so it cannot be edited here.").format(name))
