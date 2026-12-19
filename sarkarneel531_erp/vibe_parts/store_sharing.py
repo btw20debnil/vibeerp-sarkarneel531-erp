@@ -6,7 +6,7 @@ sees RG Spare's customers too.
 
 Every item, customer and supplier is marked with the store that added it (an item with its top item group, which is named
 like the company, e.g. RG Spare). A RG Shop-1 or RG Panel login sees a record only when it is marked with its own store or
-with a store that shares that kind of master with it. RG Spare (the head company), the owner and System Managers are not
+with a store that shares that kind of master with it. The Administrator and System Managers are not
 limited here; on their lists a Store box (vibe_store_picker_list.js) opens on their own store and can show another store
 or all. No store or company name is written here: everything comes from the Company boxes.
 Same convention as the other scopes: has_permission must return True or False, never None. Viberp."""
@@ -68,12 +68,13 @@ def visible_stores(kind, store):
 
 
 def my_store(user=None):
-    """The store a login is limited to, or None when it is not limited (owner, System Manager, head company)."""
+    """The store a login is limited to, or None when it is not limited (the Administrator and System Managers).
+    RG Spare's own logins are limited like every other store: only RG Spare's records and what is shared with it."""
     user = user or frappe.session.user
     if user == "Administrator" or "System Manager" in frappe.get_roles(user):
         return None
     company = user_company(user)
-    if not company or company == head_company():
+    if not company:
         return None
     return store_name(company) or None
 
