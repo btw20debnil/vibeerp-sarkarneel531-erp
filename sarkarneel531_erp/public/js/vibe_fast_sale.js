@@ -218,6 +218,26 @@
 					at = (at + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length;
 					return draw();
 				}
+				// arrow keys walk the boxes: Left/Right along the line (at the edge of the text), Up/Down along the column
+				if (e.key.startsWith("Arrow") && !e.shiftKey) {
+					const el = e.currentTarget, len = el.value.length;
+					const all = el.selectionStart === 0 && el.selectionEnd === len;
+					const cols = ["fs-item", "fs-billed", "fs-qty", "fs-rate"];
+					const ci = cols.findIndex((c) => $el.hasClass(c));
+					let $to = null;
+					if (e.key === "ArrowLeft" && (all || (el.selectionStart === 0 && el.selectionEnd === 0))) {
+						$to = ci > 0 ? $tr.find("." + cols[ci - 1]) : $tr.prev().find(".fs-rate");
+					} else if (e.key === "ArrowRight" && (all || (el.selectionStart === len && el.selectionEnd === len))) {
+						$to = ci < cols.length - 1 ? $tr.find("." + cols[ci + 1]) : $tr.next().find(".fs-item");
+					} else if (e.key === "ArrowUp") {
+						$to = $tr.prev().find("." + cols[ci]);
+					} else if (e.key === "ArrowDown") {
+						$to = $tr.next().find("." + cols[ci]);
+					}
+					if ($to && $to.length) { e.preventDefault(); e.stopPropagation(); editing = null; return focus($to); }
+					if (e.key === "ArrowUp" || e.key === "ArrowDown") e.preventDefault();
+					return;
+				}
 				if (e.key !== "Enter") return;
 				e.preventDefault();
 				e.stopPropagation();
