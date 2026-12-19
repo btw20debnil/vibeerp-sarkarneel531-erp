@@ -44,10 +44,18 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_maste
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.inter_store.setup')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store.setup')
 
+# alias rows are never repeated: cleaned once on migrate, and for every new item
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.item_alias.dedupe_rows')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.item_alias.dedupe_rows')
+# "Billed as" is grey like Amount, so Tab skips it
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.billed_as_readonly.apply')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.billed_as_readonly.apply')
+
 # --- POS closing, sales entry screen, enter key ---
 for _dt, _ev, _fn in [
     ("POS Closing Entry", "validate", "sarkarneel531_erp.vibe_parts.pos_closing.validate"),
     ("Item", "validate", "sarkarneel531_erp.vibe_parts.item_alias.fill"),
+    ("Item", "after_insert", "sarkarneel531_erp.vibe_parts.item_alias.dedupe_new_item"),
     ("POS Profile", "validate", "sarkarneel531_erp.vibe_parts.walk_in.on_profile"),
     ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.walk_in.on_invoice"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.walk_in.on_invoice"),
@@ -61,8 +69,7 @@ for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales I
                    ("Customer Payment", "public/js/vibe_customer_payment.js"),
                    # the customer's last rate for an item fills in the rate
                    ("Sales Order", "public/js/vibe_last_rate.js"), ("Sales Invoice", "public/js/vibe_last_rate.js"),
-                   # the Item box on a Sales Invoice searches 80 ms after the last key (Frappe waits 500 ms)
-                   ("Sales Invoice", "public/js/vibe_fast_item_search.js")]:
+                   ]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # The Stock Query button and Alt+S on the bill forms come from vibe_stock_query2.js (app_include_js).
@@ -73,6 +80,8 @@ for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales I
 app_include_js = _vp_add(
     app_include_js,
     "/assets/sarkarneel531_erp/js/vibe_auto_refresh.js",
+    # the Item box on every document searches 80 ms after the last key (Frappe waits 500 ms); Tab picks the highlighted item
+    "/assets/sarkarneel531_erp/js/vibe_fast_item_search.js",
     "/assets/sarkarneel531_erp/js/vibe_item_names2.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",

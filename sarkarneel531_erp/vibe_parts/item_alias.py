@@ -305,3 +305,30 @@ def counter_search():
     frappe.get_doc({"doctype": "POS Search Fields", "parent": "POS Settings", "parenttype": "POS Settings", "parentfield": "pos_search_fields",
                     "idx": rows + 1, "fieldname": SEARCH, "field": "Search names"}).db_insert()
     frappe.clear_cache(doctype="POS Settings")
+
+
+def dedupe_rows(parent=None):
+    """Drop repeated alias rows (same alias, any capitals, on the same item), keeping the first, and number the rest again.
+    Safe to run again. Returns how many rows were removed."""
+    filters = {"parenttype": "Item", "parentfield": TABLE}
+    if parent:
+        filters["parent"] = parent
+    seen, drop, touched = set(), [], set()
+    for r in frappe.get_all(ROW_DT, filters=filters, fields=["name", "parent", "alias_name"], order_by="parent asc, idx asc, creation asc"):
+        key = (r.parent, (r.alias_name or "").strip().casefold())
+        if not key[1] or key in seen:
+            drop.append(r.name)
+            touched.add(r.parent)
+        seen.add(key)
+    for i in range(0, len(drop), 500):
+        frappe.db.delete(ROW_DT, {"name": ["in", drop[i : i + 500]]})
+    for p in touched:
+        for n, name in enumerate(frappe.get_all(ROW_DT, filters={"parent": p, "parentfield": TABLE}, order_by="idx asc, creation asc",
+                                                pluck="name"), 1):
+            frappe.db.set_value(ROW_DT, name, "idx", n, update_modified=False)
+    return len(drop)
+
+
+def dedupe_new_item(doc, method=None):
+    """After an item is created (also by Data Import): no repeated alias rows."""
+    dedupe_rows(doc.name)
