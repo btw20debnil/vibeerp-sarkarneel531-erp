@@ -127,6 +127,15 @@ if [ -f "$BENCH/sites/$SITE/.rgspare-ok" ]; then skip; else
   ok
 fi
 
+step "First setup (the three companies, stores and settings)"
+if [ -f "$BENCH/sites/$SITE/.rgspare-first" ]; then skip; else
+  if inenv "cd '$BENCH' && bench --site $SITE execute sarkarneel531_erp.vibe_parts.first_setup.run" >>"$LOG" 2>&1; then
+    touch "$BENCH/sites/$SITE/.rgspare-first"; ok
+  else
+    printf '   %sNot finished%s (the install itself is fine). After it ends run:\n   cd %s && bench --site %s execute sarkarneel531_erp.vibe_parts.first_setup.run\n   and send the last lines of %s if it shows an error.\n' "$B" "$N" "$BENCH" "$SITE" "$LOG"
+  fi
+fi
+
 step "Building the screens (a few minutes)"
 if [ -f "$BENCH/sites/.rgspare-built" ]; then skip; else
   run "bench build" inenv "cd '$BENCH' && NODE_OPTIONS=--max-old-space-size=3072 bench build"
@@ -143,6 +152,6 @@ export PATH="\$HOME/.local/bin:\$PATH"
 cd "$BENCH" && exec bench start
 EOF
 chmod +x "$BENCH/start.sh"
-printf '\n%sInstalled.%s\n  Start:  %s/start.sh\n  Open:   http://localhost:%s  (user Administrator)\n  Then: finish the setup wizard (company RG Spare, abbreviation RGS), and use Item > Upload items.\n  Database password: %s\n' "$G$B" "$N" "$BENCH" "$PORT" "$PWF"
+printf '\n%sInstalled.%s\n  Start:  %s/start.sh\n  Open:   http://localhost:%s  (user Administrator)\n  The three companies are already made. Next: Item > Upload items.\n  Database password: %s\n' "$G$B" "$N" "$BENCH" "$PORT" "$PWF"
 [ -n "${ADMINPW:-}" ] && [ -z "${RGSPARE_ADMIN_PASSWORD:-}" ] && [ ! -t 0 ] && printf '  Administrator password: %s\n' "$ADMINPW"
 exit 0
