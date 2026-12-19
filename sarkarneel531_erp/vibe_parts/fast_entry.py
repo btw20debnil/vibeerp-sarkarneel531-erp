@@ -15,8 +15,8 @@ LAST_RATE_SOURCES = (
 
 
 @frappe.whitelist(methods=["GET"])
-def data(customer: str | None = None):
-    frappe.has_permission("Sales Invoice", "create", throw=True)
+def data(customer: str | None = None, doctype: str = "Sales Invoice"):
+    frappe.has_permission(_kind(doctype), "create", throw=True)
     fields = ["name", "item_name", "stock_uom"]
     if frappe.get_meta("Item").has_field("custom_aliases"):
         fields.append("custom_aliases")
@@ -48,31 +48,48 @@ def data(customer: str | None = None):
     return out
 
 
+KINDS = ("Sales Invoice", "Sales Order")
+
+
+def _kind(doctype):
+    if doctype not in KINDS:
+        frappe.throw(frappe._("Fast Sale works on a Sales Invoice or a Sales Order."))
+    return doctype
+
+
 def _lines(doc, rows, warehouse):
     from frappe.utils import flt
 
-    has_billed = frappe.get_meta("Sales Invoice Item").has_field("custom_billed_as")
+    has_billed = frappe.get_meta(f"{doc.doctype} Item").has_field("custom_billed_as")
     for r in rows:
         line = {"item_code": r["code"], "qty": flt(r.get("qty")) or 1, "rate": flt(r.get("rate")), "price_list_rate": flt(r.get("rate"))}
         if warehouse:
             line["warehouse"] = warehouse
+        if doc.doctype == "Sales Order":
+            line["delivery_date"] = doc.delivery_date
         if has_billed and r.get("billed"):
             line["custom_billed_as"] = str(r["billed"])[:140]
+        # an invoice made from a Sales Order keeps its link, so the order shows as billed
+        if doc.doctype == "Sales Invoice" and r.get("so_detail") and r.get("sales_order"):
+            line["sales_order"] = r["sales_order"]
+            line["so_detail"] = r["so_detail"]
         doc.append("items", line)
 
 
 @frappe.whitelist(methods=["POST"])
-def save_sale(customer: str, lines: str, name: str | None = None):
-    """The Fast Sale page: save the sale as a DRAFT Sales Invoice (a new one, or the draft `name` being edited).
+def save_sale(customer: str, lines: str, name: str | None = None, doctype: str = "Sales Invoice"):
+    """The Fast Sale / Fast Order page: save a DRAFT Sales Invoice or Sales Order (a new one, or the draft `name`).
 
-    An ordinary Sales Invoice, so its usual checks run when it is saved. It is not submitted: that is a separate step
-    (submit_sale) after the draft has been looked at. lines is a JSON list of {code, qty, rate, billed}."""
+    An ordinary document, so its usual checks run when it is saved. It is not submitted: that is a separate step
+    (submit_sale). lines is a JSON list of {code, qty, rate, billed} (+ sales_order, so_detail for an invoice made
+    from an order)."""
     import json
 
     from frappe.utils import today
 
     from sarkarneel531_erp.vibe_parts.company_stores import store_of, user_company
 
+    doctype = _kind(doctype)
     rows = json.loads(lines) if isinstance(lines, str) else list(lines)
     if not customer:
         frappe.throw(frappe._("Choose the customer first."))
@@ -80,7 +97,7 @@ def save_sale(customer: str, lines: str, name: str | None = None):
         frappe.throw(frappe._("Add at least one item."))
 
     if name:
-        doc = frappe.get_doc("Sales Invoice", name)
+        doc = frappe.get_doc(doctype, name)
         if doc.docstatus != 0:
             frappe.throw(frappe._("{0} is already submitted, so it cannot be edited here.").format(name))
         doc.check_permission("write")
@@ -88,26 +105,30 @@ def save_sale(customer: str, lines: str, name: str | None = None):
         doc.customer = customer
         doc.set("items", [])
     else:
-        frappe.has_permission("Sales Invoice", "create", throw=True)
+        frappe.has_permission(doctype, "create", throw=True)
         company = user_company()
-        doc = frappe.new_doc("Sales Invoice")
+        doc = frappe.new_doc(doctype)
         doc.customer = customer
         doc.company = company
-        doc.posting_date = today()
-        doc.set_posting_time = 0
-        doc.update_stock = 1
+        if doctype == "Sales Invoice":
+            doc.posting_date = today()
+            doc.set_posting_time = 0
+            doc.update_stock = 1
+        else:
+            doc.transaction_date = today()
+            doc.delivery_date = today()
     warehouse = store_of(company)
     if warehouse:
         doc.set_warehouse = warehouse
     _lines(doc, rows, warehouse)
     doc.save()
-    return {"name": doc.name, "grand_total": doc.grand_total, "docstatus": doc.docstatus, "customer": doc.customer}
+    return {"name": doc.name, "grand_total": doc.grand_total, "docstatus": doc.docstatus, "customer": doc.customer, "doctype": doctype}
 
 
 @frappe.whitelist(methods=["POST"])
-def submit_sale(name: str):
+def submit_sale(name: str, doctype: str = "Sales Invoice"):
     """Submit a draft made on the Fast Sale page (the person's own permissions and every usual check apply)."""
-    doc = frappe.get_doc("Sales Invoice", name)
+    doc = frappe.get_doc(_kind(doctype), name)
     if doc.docstatus != 0:
         frappe.throw(frappe._("{0} is already submitted.").format(name))
     doc.check_permission("submit")
@@ -135,3 +156,4 @@ def load_draft(name: str):
         "lines": [{"code": r.item_code, "item_name": r.item_name, "billed": r.get("custom_billed_as") or "", "qty": r.qty, "rate": r.rate}
                   for r in doc.items],
     }
+

@@ -18,14 +18,21 @@
 	const money = (n) => format_currency(n, frappe.defaults.get_default("currency") || "INR");
 	const MAX_LINES = 14;
 
-	frappe.standard_pages["fast-sale"] = function () {
-		const wrapper = frappe.container.add_page("fast-sale");
-		const page = frappe.ui.make_app_page({ parent: wrapper, title: __("Fast Sale"), single_column: true });
-		const $root = $(`<div class="fs-wrap"></div>`).appendTo(page.main);
-		build($root);
+	// the two screens: the same page, for a Sales Invoice and for a Sales Order
+	const KINDS = {
+		"fast-sale": { doctype: "Sales Invoice", slug: "sales-invoice", route: "fast-sale", title: "Fast Sale", add: "Add invoice", noun: "invoice", fresh: "New sale (Fast Sale)" },
+		"fast-order": { doctype: "Sales Order", slug: "sales-order", route: "fast-order", title: "Fast Order", add: "Add order", noun: "order", fresh: "New order (Fast Order)" },
 	};
+	Object.values(KINDS).forEach((cfg) => {
+		frappe.standard_pages[cfg.route] = function () {
+			const wrapper = frappe.container.add_page(cfg.route);
+			const page = frappe.ui.make_app_page({ parent: wrapper, title: __(cfg.title), single_column: true });
+			const $root = $(`<div class="fs-wrap"></div>`).appendTo(page.main);
+			build($root, cfg);
+		};
+	});
 
-	function build($root) {
+	function build($root, cfg) {
 		$root.html(`
 			<style>
 				.fs-wrap{font-size:13px;max-width:1100px}
@@ -56,9 +63,9 @@
 			</style>
 			<div class="fs-main">
 				<div class="fs-top"><div class="fs-customer"></div></div>
-				<div class="fs-hint">${__("Choose the customer, then type the item name, Enter. Qty, Enter. Rate, Enter. Enter on an empty Item box goes to Add invoice, which saves a draft (Ctrl+Enter saves it from anywhere).")}</div>
+				<div class="fs-hint">${__("Choose the customer, then type the item name, Enter. Qty, Enter. Rate, Enter. Enter on an empty Item box goes to the save button, which saves a draft (Ctrl+Enter saves it from anywhere).")}</div>
 				<table class="fs-table"><thead><tr><th style="width:34px">#</th><th>${__("Item")}</th><th style="width:22%">${__("Billed as")}</th><th style="width:90px">${__("Qty")}</th><th style="width:110px">${__("Rate")}</th><th style="width:130px" class="fs-amt">${__("Amount")}</th></tr></thead><tbody></tbody></table>
-				<div class="fs-bottom"><div class="fs-total"></div><div><button class="btn btn-default btn-sm fs-clear">${__("Clear")}</button> <button class="btn btn-default fs-submit" hidden>${__("Save & submit")}</button> <button class="btn btn-primary fs-add">${__("Add invoice")}</button></div></div>
+				<div class="fs-bottom"><div class="fs-total"></div><div><button class="btn btn-default btn-sm fs-clear">${__("Clear")}</button> <button class="btn btn-default fs-submit" hidden>${__("Save & submit")}</button> <button class="btn btn-primary fs-add">${__(cfg.add)}</button></div></div>
 				<div class="fs-msg"></div>
 				<div class="fs-edit-note text-muted" hidden></div>
 			</div>
@@ -95,7 +102,7 @@
 			frappe.call({
 				method: "sarkarneel531_erp.vibe_parts.fast_entry.data",
 				type: "GET",
-				args: { customer: c },
+				args: { customer: c, doctype: cfg.doctype },
 				freeze: true,
 				freeze_message: __("Loading items..."),
 				callback(r) {
@@ -254,6 +261,7 @@
 						billed: ($(this).find(".fs-billed").val() || "").trim(),
 						qty: flt($(this).find(".fs-qty").val()) || 1,
 						rate: flt($(this).find(".fs-rate").val()),
+						...($(this).data("link") || {}),
 					});
 				}
 			});
@@ -262,7 +270,7 @@
 		}
 
 		function mode() {
-			$add.text(draft ? __("Save changes") : __("Add invoice"));
+			$add.text(draft ? __("Save changes") : __(cfg.add));
 			$submit.prop("hidden", !draft);
 			$note.prop("hidden", !draft).text(draft ? __("Editing draft {0}. Save changes keeps it as a draft; Save & submit submits it.", [draft]) : "");
 			$root.find(".fs-d").each(function () { $(this).toggleClass("on", $(this).data("name") === draft); });
@@ -279,14 +287,14 @@
 				let r = await frappe.call({
 					method: "sarkarneel531_erp.vibe_parts.fast_entry.save_sale",
 					type: "POST",
-					args: { customer: got.c, lines: JSON.stringify(got.lines), name: draft || "" },
+					args: { customer: got.c, lines: JSON.stringify(got.lines), name: draft || "", doctype: cfg.doctype },
 				});
 				let res = r.message;
 				if (and_submit) {
-					r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name } });
+					r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name, doctype: cfg.doctype } });
 					res = r.message;
 				}
-				if (!and_submit) { reset_quiet(); return frappe.set_route("Form", "Sales Invoice", res.name); }
+				if (!and_submit) { reset_quiet(); return frappe.set_route("Form", cfg.doctype, res.name); }
 				show_done(res);
 			} catch (err) {
 				note(__("Not saved. See the message on the screen."));
@@ -300,17 +308,17 @@
 			const submitted = res.docstatus === 1;
 			$main.prop("hidden", true);
 			$done.prop("hidden", false).html(`
-				<h3>${submitted ? __("Invoice {0} submitted", [esc(res.name)]) : __("Draft {0} saved", [esc(res.name)])}</h3>
+				<h3>${submitted ? __("{0} submitted", [esc(res.name)]) : __("Draft {0} saved", [esc(res.name)])}</h3>
 				<div class="text-muted">${esc(res.customer || customer.get_value())} · ${money(res.grand_total)}</div>
 				${submitted ? "" : `<button class="btn btn-default fs-edit">${__("Edit")}</button> <button class="btn btn-default fs-sub">${__("Submit")}</button>`}
 				<button class="btn btn-default fs-print">${__("Print")}</button>
-				<button class="btn btn-primary fs-new">${__("New sale")}</button>`);
-			$done.find(".fs-print").on("click", () => window.open(`/printview?doctype=Sales%20Invoice&name=${encodeURIComponent(res.name)}&trigger_print=1`));
+				<button class="btn btn-primary fs-new">${__("New")}</button>`);
+			$done.find(".fs-print").on("click", () => window.open(`/printview?doctype=${encodeURIComponent(cfg.doctype)}&name=${encodeURIComponent(res.name)}&trigger_print=1`));
 			$done.find(".fs-edit").on("click", () => open_draft(res.name));
 			$done.find(".fs-sub").on("click", async () => {
 				$done.find(".fs-sub").prop("disabled", true);
 				try {
-					const r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name } });
+					const r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name, doctype: cfg.doctype } });
 					show_done(r.message);
 				} catch (e) { $done.find(".fs-sub").prop("disabled", false); }
 			});
@@ -344,6 +352,32 @@
 			mode();
 			note("");
 			setTimeout(() => focus($tbody.find(".fs-item").last()), 250);
+		}
+
+		// an invoice made from a Sales Order: its lines come in here, the order link kept on each
+		function apply_prefill() {
+			const pf = window.vibe_fast_prefill;
+			if (!pf || cfg.doctype !== "Sales Invoice") return;
+			window.vibe_fast_prefill = null;
+			draft = null;
+			$done.prop("hidden", true).empty();
+			$main.prop("hidden", false);
+			$tbody.empty();
+			pf.lines.forEach((l) => {
+				const $tr = add_row();
+				$tr.data("pick", { c: l.code, n: l.item_name });
+				$tr.data("link", { sales_order: l.sales_order, so_detail: l.so_detail });
+				$tr.find(".fs-item").val(l.item_name || l.code);
+				$tr.find(".fs-billed").val(l.billed || "");
+				$tr.find(".fs-qty").val(l.qty);
+				$tr.find(".fs-rate").val(l.rate);
+			});
+			add_row();
+			loaded_for = null;
+			customer.set_value(pf.customer);
+			recalc();
+			mode();
+			note(__("Lines from the order {0}. Change anything you need, then {1}.", [pf.sales_order || "", __(cfg.add)]));
 		}
 
 		function reset_quiet() {
@@ -381,46 +415,68 @@
 		$root.on("keydown", (e) => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); save(false); } });
 		recalc();
 		setTimeout(() => customer.$input && focus(customer.$input), 300);
+		apply_prefill();
 		$root.closest(".page-container").on("show", () => {
+			apply_prefill();
 			if ($main.prop("hidden")) return;
 			list_drafts();
 			setTimeout(() => customer.$input && focus(customer.$input), 150);
 		});
 	}
 
-	// ---- store logins: the Sales Invoice form is hidden; Fast Sale takes its place ----
+	// ---- store logins: the Sales Invoice and Sales Order forms are hidden for new entries; Fast Sale / Fast Order take their place ----
 	if (frappe.session.user !== "Administrator") {
+		const kinds = Object.values(KINDS);
 		const hide = () => {
-			document.querySelectorAll('.body-sidebar a[href*="sales-invoice"], .desk-sidebar a[href*="sales-invoice"], .layout-side-section a[href*="sales-invoice"], .shortcut-widget-box a[href*="sales-invoice"]').forEach((a) => {
+			const sel = kinds.map((k) => `a[href*="${k.slug}"]`).flatMap((x) => [`.body-sidebar ${x}`, `.desk-sidebar ${x}`, `.layout-side-section ${x}`, `.shortcut-widget-box ${x}`]).join(", ");
+			document.querySelectorAll(sel).forEach((a) => {
+				if (a.closest(".vibe-fast-link")) return;
 				const box = a.closest(".sidebar-item-container, .sidebar-child-item, .shortcut-widget-box, li") || a;
 				box.style.display = "none";
 			});
 			const side = document.querySelector(".body-sidebar .sidebar-items, .body-sidebar, .desk-sidebar");
-			if (side && !side.querySelector(".vibe-fast-sale-link")) {
-				const first = [...side.querySelectorAll(".sidebar-item-container")].find((n) => n.style.display !== "none");
-				if (first && first.parentElement) {
-					const li = first.cloneNode(true);
-					li.classList.add("vibe-fast-sale-link");
-					li.removeAttribute("item-name");
-					li.querySelectorAll(".sidebar-child-item, .drop-icon, .sidebar-item-control").forEach((n) => n.remove());
-					const a = li.querySelector("a");
-					const label = li.querySelector(".sidebar-item-label");
-					if (a && label) {
-						a.setAttribute("href", "/desk/fast-sale");
-						label.textContent = __("Fast Sale");
-						li.style.display = "";
-						first.parentElement.insertBefore(li, first.parentElement.firstChild);
-					}
+			if (!side) return;
+			[...kinds].reverse().forEach((k) => {
+				if (side.querySelector(`.vibe-fast-link[data-route="${k.route}"]`)) return;
+				const first = [...side.querySelectorAll(".sidebar-item-container")].find((n) => n.style.display !== "none" && !n.classList.contains("vibe-fast-link"))
+					|| side.querySelector(".vibe-fast-link");
+				if (!first || !first.parentElement) return;
+				const li = first.cloneNode(true);
+				li.classList.add("vibe-fast-link");
+				li.dataset.route = k.route;
+				li.removeAttribute("item-name");
+				li.querySelectorAll(".sidebar-child-item, .drop-icon, .sidebar-item-control").forEach((n) => n.remove());
+				const a = li.querySelector("a");
+				const label = li.querySelector(".sidebar-item-label");
+				if (a && label) {
+					a.setAttribute("href", "/desk/" + k.route);
+					label.textContent = __(k.title);
+					li.style.display = "";
+					first.parentElement.insertBefore(li, first.parentElement.querySelector(".vibe-fast-link") || first.parentElement.firstChild);
 				}
-			}
+			});
 		};
 		new MutationObserver(() => hide()).observe(document.body, { childList: true, subtree: true });
-		frappe.ui.form.on("Sales Invoice", {
-			refresh(frm) {
-				if (!frm.is_new() && frm.doc.docstatus === 0) frm.add_custom_button(__("New sale (Fast Sale)"), () => frappe.set_route("fast-sale"));
-				const blank = frm.is_new() && !frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from && !(frm.doc.items || []).some((r) => r.item_code);
-				if (blank) frappe.set_route("fast-sale");
-			},
+
+		kinds.forEach((k) => {
+			frappe.ui.form.on(k.doctype, {
+				refresh(frm) {
+					if (!frm.is_new()) frm.add_custom_button(__(k.fresh), () => frappe.set_route(k.route));
+					const items = frm.doc.items || [];
+					const blank = frm.is_new() && !frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from && !items.some((r) => r.item_code);
+					if (blank) return frappe.set_route(k.route);
+					// "Create > Sales Invoice" from a Sales Order: the lines go to Fast Sale, with the order link
+					if (k.doctype === "Sales Invoice" && frm.is_new() && frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from
+						&& items.length && items.every((r) => r.sales_order && r.so_detail)) {
+						window.vibe_fast_prefill = {
+							customer: frm.doc.customer,
+							sales_order: items[0].sales_order,
+							lines: items.map((r) => ({ code: r.item_code, item_name: r.item_name, billed: r.custom_billed_as || "", qty: r.qty, rate: r.rate, sales_order: r.sales_order, so_detail: r.so_detail })),
+						};
+						frappe.set_route(k.route);
+					}
+				},
+			});
 		});
 	}
 })();
