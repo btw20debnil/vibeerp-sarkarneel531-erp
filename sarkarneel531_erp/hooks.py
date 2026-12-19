@@ -62,9 +62,7 @@ for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales I
                    # the customer's last rate for an item fills in the rate
                    ("Sales Order", "public/js/vibe_last_rate.js"), ("Sales Invoice", "public/js/vibe_last_rate.js"),
                    # the Item box on a Sales Invoice searches 80 ms after the last key (Frappe waits 500 ms)
-                   ("Sales Invoice", "public/js/vibe_fast_item_search.js"),
-                   # typing a Quantity or Rate right after picking an item is kept (the item details used to wipe it)
-                   ("Sales Invoice", "public/js/vibe_typeahead.js")]:
+                   ("Sales Invoice", "public/js/vibe_fast_item_search.js")]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), _path)
 
 # The Stock Query button and Alt+S on the bill forms come from vibe_stock_query2.js (app_include_js).
