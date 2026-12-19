@@ -287,6 +287,7 @@
 					r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name } });
 					res = r.message;
 				}
+				if (!and_submit) { reset_quiet(); return frappe.set_route("Form", "Sales Invoice", res.name); }
 				show_done(res);
 			} catch (err) {
 				note(__("Not saved. See the message on the screen."));
@@ -323,8 +324,8 @@
 				const rows = r.message || [];
 				const $d = $root.find(".fs-drafts").empty();
 				if (!rows.length) return;
-				$d.append(`<h5>${__("Your drafts (click one to edit)")}</h5>`);
-				rows.forEach((x) => $d.append($(`<div class="fs-d"><span>${esc(x.name)} · ${esc(x.customer)}</span><span>${money(x.grand_total)}</span></div>`).data("name", x.name).on("click", () => open_draft(x.name))));
+				$d.append(`<h5>${__("Your drafts (click one to open the invoice)")}</h5>`);
+				rows.forEach((x) => $d.append($(`<div class="fs-d"><span>${esc(x.name)} · ${esc(x.customer)}</span><span>${money(x.grand_total)}</span></div>`).data("name", x.name).on("click", () => frappe.set_route("Form", "Sales Invoice", x.name))));
 				mode();
 			});
 		}
@@ -355,6 +356,19 @@
 			setTimeout(() => focus($tbody.find(".fs-item").last()), 250);
 		}
 
+		function reset_quiet() {
+			draft = null;
+			$done.prop("hidden", true).empty();
+			$main.prop("hidden", false);
+			$tbody.empty();
+			customer.set_value("");
+			loaded_for = null;
+			add_row();
+			recalc();
+			note("");
+			mode();
+		}
+
 		function reset() {
 			draft = null;
 			$done.prop("hidden", true).empty();
@@ -379,6 +393,7 @@
 		setTimeout(() => customer.$input && focus(customer.$input), 300);
 		$root.closest(".page-container").on("show", () => {
 			if ($main.prop("hidden")) return;
+			list_drafts();
 			setTimeout(() => customer.$input && focus(customer.$input), 150);
 		});
 	}
@@ -412,6 +427,7 @@
 		new MutationObserver(() => hide()).observe(document.body, { childList: true, subtree: true });
 		frappe.ui.form.on("Sales Invoice", {
 			refresh(frm) {
+				if (!frm.is_new() && frm.doc.docstatus === 0) frm.add_custom_button(__("New sale (Fast Sale)"), () => frappe.set_route("fast-sale"));
 				const blank = frm.is_new() && !frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from && !(frm.doc.items || []).some((r) => r.item_code);
 				if (blank) frappe.set_route("fast-sale");
 			},
