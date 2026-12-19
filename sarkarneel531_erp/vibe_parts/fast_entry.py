@@ -48,35 +48,9 @@ def data(customer: str | None = None):
     return out
 
 
-@frappe.whitelist(methods=["POST"])
-def create_sale(customer: str, lines: str):
-    """The Fast Sale page: make the Sales Invoice, save it and submit it, as the logged-in login.
+def _lines(doc, rows, warehouse):
+    from frappe.utils import flt
 
-    It is an ordinary Sales Invoice, so every check and hook runs as on the form (store rules, credit limit, stock, accounts).
-    lines is a JSON list of {code, qty, rate, billed}."""
-    import json
-
-    from frappe.utils import flt, today
-
-    from sarkarneel531_erp.vibe_parts.company_stores import store_of, user_company
-
-    frappe.has_permission("Sales Invoice", "create", throw=True)
-    rows = json.loads(lines) if isinstance(lines, str) else list(lines)
-    if not customer:
-        frappe.throw(frappe._("Choose the customer first."))
-    if not rows:
-        frappe.throw(frappe._("Add at least one item."))
-
-    company = user_company()
-    warehouse = store_of(company)
-    doc = frappe.new_doc("Sales Invoice")
-    doc.customer = customer
-    doc.company = company
-    doc.posting_date = today()
-    doc.set_posting_time = 0
-    doc.update_stock = 1
-    if warehouse:
-        doc.set_warehouse = warehouse
     has_billed = frappe.get_meta("Sales Invoice Item").has_field("custom_billed_as")
     for r in rows:
         line = {"item_code": r["code"], "qty": flt(r.get("qty")) or 1, "rate": flt(r.get("rate")), "price_list_rate": flt(r.get("rate"))}
@@ -85,6 +59,79 @@ def create_sale(customer: str, lines: str):
         if has_billed and r.get("billed"):
             line["custom_billed_as"] = str(r["billed"])[:140]
         doc.append("items", line)
-    doc.insert()
+
+
+@frappe.whitelist(methods=["POST"])
+def save_sale(customer: str, lines: str, name: str | None = None):
+    """The Fast Sale page: save the sale as a DRAFT Sales Invoice (a new one, or the draft `name` being edited).
+
+    An ordinary Sales Invoice, so its usual checks run when it is saved. It is not submitted: that is a separate step
+    (submit_sale) after the draft has been looked at. lines is a JSON list of {code, qty, rate, billed}."""
+    import json
+
+    from frappe.utils import today
+
+    from sarkarneel531_erp.vibe_parts.company_stores import store_of, user_company
+
+    rows = json.loads(lines) if isinstance(lines, str) else list(lines)
+    if not customer:
+        frappe.throw(frappe._("Choose the customer first."))
+    if not rows:
+        frappe.throw(frappe._("Add at least one item."))
+
+    if name:
+        doc = frappe.get_doc("Sales Invoice", name)
+        if doc.docstatus != 0:
+            frappe.throw(frappe._("{0} is already submitted, so it cannot be edited here.").format(name))
+        doc.check_permission("write")
+        company = doc.company
+        doc.customer = customer
+        doc.set("items", [])
+    else:
+        frappe.has_permission("Sales Invoice", "create", throw=True)
+        company = user_company()
+        doc = frappe.new_doc("Sales Invoice")
+        doc.customer = customer
+        doc.company = company
+        doc.posting_date = today()
+        doc.set_posting_time = 0
+        doc.update_stock = 1
+    warehouse = store_of(company)
+    if warehouse:
+        doc.set_warehouse = warehouse
+    _lines(doc, rows, warehouse)
+    doc.save()
+    return {"name": doc.name, "grand_total": doc.grand_total, "docstatus": doc.docstatus, "customer": doc.customer}
+
+
+@frappe.whitelist(methods=["POST"])
+def submit_sale(name: str):
+    """Submit a draft made on the Fast Sale page (the person's own permissions and every usual check apply)."""
+    doc = frappe.get_doc("Sales Invoice", name)
+    if doc.docstatus != 0:
+        frappe.throw(frappe._("{0} is already submitted.").format(name))
+    doc.check_permission("submit")
     doc.submit()
-    return {"name": doc.name, "grand_total": doc.grand_total, "company": company, "status": doc.status}
+    return {"name": doc.name, "grand_total": doc.grand_total, "docstatus": doc.docstatus, "status": doc.status, "customer": doc.customer}
+
+
+@frappe.whitelist(methods=["GET"])
+def drafts():
+    """The person's draft Sales Invoices (newest first), for the Fast Sale page."""
+    return frappe.get_list("Sales Invoice", filters={"docstatus": 0}, fields=["name", "customer", "grand_total", "modified"],
+                           order_by="modified desc", limit_page_length=30)
+
+
+@frappe.whitelist(methods=["GET"])
+def load_draft(name: str):
+    """A draft's customer and lines, to edit it on the Fast Sale page."""
+    doc = frappe.get_doc("Sales Invoice", name)
+    doc.check_permission("write")
+    if doc.docstatus != 0:
+        frappe.throw(frappe._("{0} is already submitted, so it cannot be edited here.").format(name))
+    return {
+        "name": doc.name,
+        "customer": doc.customer,
+        "lines": [{"code": r.item_code, "item_name": r.item_name, "billed": r.get("custom_billed_as") or "", "qty": r.qty, "rate": r.rate}
+                  for r in doc.items],
+    }

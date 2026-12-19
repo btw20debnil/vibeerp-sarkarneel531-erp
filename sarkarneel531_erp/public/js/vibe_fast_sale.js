@@ -47,15 +47,21 @@
 				.fs-total{font-size:16px;font-weight:600}
 				.fs-msg{color:var(--red-500);min-height:18px;margin-top:6px}
 				.fs-done{padding:28px;text-align:center;border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg)}
+				.fs-drafts{margin-top:22px}
+				.fs-drafts h5{margin:0 0 6px}
+				.fs-drafts .fs-d{display:flex;justify-content:space-between;padding:7px 10px;border:1px solid var(--border-color);border-radius:6px;margin-bottom:4px;cursor:pointer}
+				.fs-drafts .fs-d:hover,.fs-drafts .fs-d.on{background:var(--control-bg)}
 				.fs-done h3{margin:0 0 6px}
 				.fs-done .btn{margin:12px 6px 0}
 			</style>
 			<div class="fs-main">
 				<div class="fs-top"><div class="fs-customer"></div></div>
-				<div class="fs-hint">${__("Choose the customer, then type the item name, Enter. Qty, Enter. Rate, Enter. Enter on an empty Item box goes to Add invoice (Ctrl+Enter adds it from anywhere).")}</div>
+				<div class="fs-hint">${__("Choose the customer, then type the item name, Enter. Qty, Enter. Rate, Enter. Enter on an empty Item box goes to Add invoice, which saves a draft (Ctrl+Enter saves it from anywhere).")}</div>
 				<table class="fs-table"><thead><tr><th style="width:34px">#</th><th>${__("Item")}</th><th style="width:22%">${__("Billed as")}</th><th style="width:90px">${__("Qty")}</th><th style="width:110px">${__("Rate")}</th><th style="width:130px" class="fs-amt">${__("Amount")}</th></tr></thead><tbody></tbody></table>
-				<div class="fs-bottom"><div class="fs-total"></div><div><button class="btn btn-default btn-sm fs-clear">${__("Clear")}</button> <button class="btn btn-primary fs-add">${__("Add invoice")}</button></div></div>
+				<div class="fs-bottom"><div class="fs-total"></div><div><button class="btn btn-default btn-sm fs-clear">${__("Clear")}</button> <button class="btn btn-default fs-submit" hidden>${__("Save & submit")}</button> <button class="btn btn-primary fs-add">${__("Add invoice")}</button></div></div>
 				<div class="fs-msg"></div>
+				<div class="fs-edit-note text-muted" hidden></div>
+				<div class="fs-drafts"></div>
 			</div>
 			<div class="fs-done" hidden></div>`);
 		const $main = $root.find(".fs-main"), $done = $root.find(".fs-done"), $tbody = $root.find("tbody"), $msg = $root.find(".fs-msg");
@@ -193,7 +199,7 @@
 
 			$tr.on("keydown", "input", (e) => {
 				const $el = $(e.currentTarget);
-				if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); return submit(); }
+				if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); return save(false); }
 				if (e.ctrlKey || e.altKey || e.metaKey) return;
 				if (e.key === "Backspace" && !e.shiftKey) {
 					if (editing === e.currentTarget) return; // working on the text: erase as usual
@@ -234,10 +240,12 @@
 			$tr.on("mouseup", "input", (e) => { if (first) { e.preventDefault(); e.currentTarget.select(); } first = false; });
 		}
 
-		async function submit() {
-			if (busy) return;
+		let draft = null; // the draft Sales Invoice being edited (null: a new sale)
+		const $submit = $root.find(".fs-submit"), $note = $root.find(".fs-edit-note");
+
+		function collect() {
 			const c = customer.get_value();
-			if (!c) { note(__("Choose the customer first.")); return customer.$input && focus(customer.$input); }
+			if (!c) { note(__("Choose the customer first.")); customer.$input && focus(customer.$input); return null; }
 			const lines = [];
 			$tbody.children().each(function () {
 				const pick = $(this).data("pick");
@@ -250,36 +258,105 @@
 					});
 				}
 			});
-			if (!lines.length) return note(__("Nothing to add yet."));
+			if (!lines.length) { note(__("Nothing to add yet.")); return null; }
+			return { c, lines };
+		}
+
+		function mode() {
+			$add.text(draft ? __("Save changes") : __("Add invoice"));
+			$submit.prop("hidden", !draft);
+			$note.prop("hidden", !draft).text(draft ? __("Editing draft {0}. Save changes keeps it as a draft; Save & submit submits it.", [draft]) : "");
+			$root.find(".fs-d").each(function () { $(this).toggleClass("on", $(this).data("name") === draft); });
+		}
+
+		// save the draft (a new one, or the one being edited); then, when asked, submit it
+		async function save(and_submit) {
+			if (busy) return;
+			const got = collect();
+			if (!got) return;
 			busy = true;
-			$add.prop("disabled", true).text(__("Adding..."));
+			$add.prop("disabled", true); $submit.prop("disabled", true);
 			try {
-				const r = await frappe.call({
-					method: "sarkarneel531_erp.vibe_parts.fast_entry.create_sale",
+				let r = await frappe.call({
+					method: "sarkarneel531_erp.vibe_parts.fast_entry.save_sale",
 					type: "POST",
-					args: { customer: c, lines: JSON.stringify(lines) },
+					args: { customer: got.c, lines: JSON.stringify(got.lines), name: draft || "" },
 				});
-				show_done(r.message);
+				let res = r.message;
+				if (and_submit) {
+					r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name } });
+					res = r.message;
+				}
+				show_done(res);
 			} catch (err) {
-				note(__("The invoice was not made. See the message on the screen."));
+				note(__("Not saved. See the message on the screen."));
 			} finally {
 				busy = false;
-				$add.prop("disabled", false).text(__("Add invoice"));
+				$add.prop("disabled", false); $submit.prop("disabled", false);
 			}
 		}
 
 		function show_done(res) {
+			const submitted = res.docstatus === 1;
 			$main.prop("hidden", true);
 			$done.prop("hidden", false).html(`
-				<h3>${__("Invoice {0} saved and submitted", [esc(res.name)])}</h3>
-				<div class="text-muted">${esc(customer.get_value())} · ${money(res.grand_total)}</div>
+				<h3>${submitted ? __("Invoice {0} submitted", [esc(res.name)]) : __("Draft {0} saved", [esc(res.name)])}</h3>
+				<div class="text-muted">${esc(res.customer || customer.get_value())} · ${money(res.grand_total)}</div>
+				${submitted ? "" : `<button class="btn btn-default fs-edit">${__("Edit")}</button> <button class="btn btn-default fs-sub">${__("Submit")}</button>`}
 				<button class="btn btn-default fs-print">${__("Print")}</button>
 				<button class="btn btn-primary fs-new">${__("New sale")}</button>`);
 			$done.find(".fs-print").on("click", () => window.open(`/printview?doctype=Sales%20Invoice&name=${encodeURIComponent(res.name)}&trigger_print=1`));
+			$done.find(".fs-edit").on("click", () => open_draft(res.name));
+			$done.find(".fs-sub").on("click", async () => {
+				$done.find(".fs-sub").prop("disabled", true);
+				try {
+					const r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.submit_sale", type: "POST", args: { name: res.name } });
+					show_done(r.message);
+				} catch (e) { $done.find(".fs-sub").prop("disabled", false); }
+			});
 			$done.find(".fs-new").on("click", reset).trigger("focus");
+			list_drafts();
+		}
+
+		function list_drafts() {
+			frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.drafts", type: "GET" }).then((r) => {
+				const rows = r.message || [];
+				const $d = $root.find(".fs-drafts").empty();
+				if (!rows.length) return;
+				$d.append(`<h5>${__("Your drafts (click one to edit)")}</h5>`);
+				rows.forEach((x) => $d.append($(`<div class="fs-d"><span>${esc(x.name)} · ${esc(x.customer)}</span><span>${money(x.grand_total)}</span></div>`).data("name", x.name).on("click", () => open_draft(x.name))));
+				mode();
+			});
+		}
+
+		// bring a saved draft into the table to edit it
+		async function open_draft(name) {
+			const r = await frappe.call({ method: "sarkarneel531_erp.vibe_parts.fast_entry.load_draft", type: "GET", args: { name }, freeze: true });
+			const d = r.message;
+			$done.prop("hidden", true).empty();
+			$main.prop("hidden", false);
+			$tbody.empty();
+			d.lines.forEach((l) => {
+				const $tr = add_row();
+				$tr.data("pick", { c: l.code, n: l.item_name });
+				$tr.find(".fs-item").val(l.item_name || l.code);
+				$tr.find(".fs-billed").val(l.billed);
+				$tr.find(".fs-qty").val(l.qty);
+				$tr.find(".fs-rate").val(l.rate);
+			});
+			add_row();
+			draft = d.name;
+			loaded_for = null;
+			await customer.set_value(d.customer);
+			draft = d.name;
+			recalc();
+			mode();
+			note("");
+			setTimeout(() => focus($tbody.find(".fs-item").last()), 250);
 		}
 
 		function reset() {
+			draft = null;
 			$done.prop("hidden", true).empty();
 			$main.prop("hidden", false);
 			$tbody.empty();
@@ -288,12 +365,16 @@
 			add_row();
 			recalc();
 			note("");
+			mode();
+			list_drafts();
 			setTimeout(() => customer.$input && focus(customer.$input), 100);
 		}
 
-		$add.on("click", submit);
+		$add.on("click", () => save(false));
+		$submit.on("click", () => save(true));
+		list_drafts();
 		$root.find(".fs-clear").on("click", reset);
-		$root.on("keydown", (e) => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); submit(); } });
+		$root.on("keydown", (e) => { if (e.ctrlKey && e.key === "Enter") { e.preventDefault(); save(false); } });
 		recalc();
 		setTimeout(() => customer.$input && focus(customer.$input), 300);
 		$root.closest(".page-container").on("show", () => {
