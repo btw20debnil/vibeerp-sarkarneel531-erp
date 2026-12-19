@@ -254,6 +254,9 @@ doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_item_blank_
 #     other stores"). A RG Shop-1 / RG Panel login sees its own records and those shared with it; RG Spare opens on its own
 #     and picks another store (or all) with the Store box on the list. Replaces the earlier supplier and customer rules. ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_sharing.setup')
+# last, so the Company boxes (made by store_sharing / company_stores) exist: the store settings of RG Spare
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.store_settings.setup')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.store_settings.setup')
 for _dt, _p in [("Customer", "customer"), ("Supplier", "supplier"), ("Item", "item"), ("Item Group", "item_group")]:
     permission_query_conditions[_dt] = f"sarkarneel531_erp.vibe_parts.store_sharing.{_p}_conditions"
     has_permission[_dt] = f"sarkarneel531_erp.vibe_parts.store_sharing.{_p}_has_permission"
