@@ -46,3 +46,45 @@ def data(customer: str | None = None):
         rate = last[i.name][0] if i.name in last else prices.get(i.name) or 0
         out.append({"c": i.name, "n": i.item_name or i.name, "a": aliases, "r": rate, "u": i.stock_uom})
     return out
+
+
+@frappe.whitelist(methods=["POST"])
+def create_sale(customer: str, lines: str):
+    """The Fast Sale page: make the Sales Invoice, save it and submit it, as the logged-in login.
+
+    It is an ordinary Sales Invoice, so every check and hook runs as on the form (store rules, credit limit, stock, accounts).
+    lines is a JSON list of {code, qty, rate, billed}."""
+    import json
+
+    from frappe.utils import flt, today
+
+    from sarkarneel531_erp.vibe_parts.company_stores import store_of, user_company
+
+    frappe.has_permission("Sales Invoice", "create", throw=True)
+    rows = json.loads(lines) if isinstance(lines, str) else list(lines)
+    if not customer:
+        frappe.throw(frappe._("Choose the customer first."))
+    if not rows:
+        frappe.throw(frappe._("Add at least one item."))
+
+    company = user_company()
+    warehouse = store_of(company)
+    doc = frappe.new_doc("Sales Invoice")
+    doc.customer = customer
+    doc.company = company
+    doc.posting_date = today()
+    doc.set_posting_time = 0
+    doc.update_stock = 1
+    if warehouse:
+        doc.set_warehouse = warehouse
+    has_billed = frappe.get_meta("Sales Invoice Item").has_field("custom_billed_as")
+    for r in rows:
+        line = {"item_code": r["code"], "qty": flt(r.get("qty")) or 1, "rate": flt(r.get("rate")), "price_list_rate": flt(r.get("rate"))}
+        if warehouse:
+            line["warehouse"] = warehouse
+        if has_billed and r.get("billed"):
+            line["custom_billed_as"] = str(r["billed"])[:140]
+        doc.append("items", line)
+    doc.insert()
+    doc.submit()
+    return {"name": doc.name, "grand_total": doc.grand_total, "company": company, "status": doc.status}
