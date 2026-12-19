@@ -1,4 +1,4 @@
-// Fast Sale: the page where a sale is made, the way Tally does it. It makes an ordinary Sales Invoice (saved and submitted),
+// Fast Sale / Fast Order / Fast Purchase / Fast Purchase Order: the page where an entry is made, the way Tally does it. It makes an ordinary draft,
 // so every check runs as on the form. For store logins the Sales Invoice form is hidden: its sidebar entry is removed and a blank
 // new invoice goes to this page. The Administrator keeps the normal form.
 //
@@ -20,8 +20,15 @@
 
 	// the two screens: the same page, for a Sales Invoice and for a Sales Order
 	const KINDS = {
-		"fast-sale": { doctype: "Sales Invoice", slug: "sales-invoice", route: "fast-sale", title: "Fast Sale", add: "Add invoice", noun: "invoice", fresh: "New sale (Fast Sale)" },
-		"fast-order": { doctype: "Sales Order", slug: "sales-order", route: "fast-order", title: "Fast Order", add: "Add order", noun: "order", fresh: "New order (Fast Order)" },
+		"fast-sale": { doctype: "Sales Invoice", slug: "sales-invoice", route: "fast-sale", title: "Fast Sale", add: "Add invoice", fresh: "New sale (Fast Sale)",
+			party: "customer", partyDoctype: "Customer", partyLabel: "Customer", hide: true, order: ["sales_order", "so_detail"] },
+		"fast-order": { doctype: "Sales Order", slug: "sales-order", route: "fast-order", title: "Fast Order", add: "Add order", fresh: "New order (Fast Order)",
+			party: "customer", partyDoctype: "Customer", partyLabel: "Customer", hide: true },
+		// purchases keep their list in the sidebar (the Purchase Invoice list has Accept from Store and Pay Supplier)
+		"fast-purchase": { doctype: "Purchase Invoice", slug: "purchase-invoice", route: "fast-purchase", title: "Fast Purchase", add: "Add purchase invoice", fresh: "New purchase (Fast Purchase)",
+			party: "supplier", partyDoctype: "Supplier", partyLabel: "Supplier", hide: false, order: ["purchase_order", "po_detail"] },
+		"fast-purchase-order": { doctype: "Purchase Order", slug: "purchase-order", route: "fast-purchase-order", title: "Fast Purchase Order", add: "Add purchase order", fresh: "New purchase order (Fast Purchase Order)",
+			party: "supplier", partyDoctype: "Supplier", partyLabel: "Supplier", hide: false },
 	};
 	Object.values(KINDS).forEach((cfg) => {
 		frappe.standard_pages[cfg.route] = function () {
@@ -63,7 +70,7 @@
 			</style>
 			<div class="fs-main">
 				<div class="fs-top"><div class="fs-customer"></div></div>
-				<div class="fs-hint">${__("Choose the customer, then type the item name, Enter. Qty, Enter. Rate, Enter. Enter on an empty Item box goes to the save button, which saves a draft (Ctrl+Enter saves it from anywhere).")}</div>
+				<div class="fs-hint">${__("Choose the {0}, then type the item name, Enter. Qty, Enter. Rate, Enter. Enter on an empty Item box goes to the save button, which saves a draft (Ctrl+Enter saves it from anywhere).", [__(cfg.partyLabel).toLowerCase()])}</div>
 				<table class="fs-table"><thead><tr><th style="width:34px">#</th><th>${__("Item")}</th><th style="width:22%">${__("Billed as")}</th><th style="width:90px">${__("Qty")}</th><th style="width:110px">${__("Rate")}</th><th style="width:130px" class="fs-amt">${__("Amount")}</th></tr></thead><tbody></tbody></table>
 				<div class="fs-bottom"><div class="fs-total"></div><div><button class="btn btn-default btn-sm fs-clear">${__("Clear")}</button> <button class="btn btn-default fs-submit" hidden>${__("Save & submit")}</button> <button class="btn btn-primary fs-add">${__(cfg.add)}</button></div></div>
 				<div class="fs-msg"></div>
@@ -81,9 +88,9 @@
 			parent: $root.find(".fs-customer"),
 			df: {
 				fieldtype: "Link",
-				options: "Customer",
-				fieldname: "customer",
-				label: __("Customer"),
+				options: cfg.partyDoctype,
+				fieldname: cfg.party,
+				label: __(cfg.partyLabel),
 				reqd: 1,
 				change: () => {
 					const c = customer.get_value();
@@ -102,12 +109,12 @@
 			frappe.call({
 				method: "sarkarneel531_erp.vibe_parts.fast_entry.data",
 				type: "GET",
-				args: { customer: c, doctype: cfg.doctype },
+				args: { party: c, doctype: cfg.doctype },
 				freeze: true,
 				freeze_message: __("Loading items..."),
 				callback(r) {
 					items = (r.message || []).map((it) => ({ ...it, nc: norm(it.c), nn: norm(it.n), na: (it.a || []).map((a) => [a, norm(a)]) }));
-					// a customer chosen after lines were typed: their rates change, the lines stay
+					// a party chosen after lines were typed: their rates change, the lines stay
 					if (!$tbody.children().length) add_row();
 					setTimeout(() => focus($tbody.find(".fs-item").first()), 150);
 				},
@@ -271,7 +278,7 @@
 
 		function collect() {
 			const c = customer.get_value();
-			if (!c) { note(__("Choose the customer first.")); customer.$input && focus(customer.$input); return null; }
+			if (!c) { note(__("Choose the {0} first.", [__(cfg.partyLabel).toLowerCase()])); customer.$input && focus(customer.$input); return null; }
 			const lines = [];
 			$tbody.children().each(function () {
 				const pick = $(this).data("pick");
@@ -307,7 +314,7 @@
 				let r = await frappe.call({
 					method: "sarkarneel531_erp.vibe_parts.fast_entry.save_sale",
 					type: "POST",
-					args: { customer: got.c, lines: JSON.stringify(got.lines), name: draft || "", doctype: cfg.doctype },
+					args: { party: got.c, lines: JSON.stringify(got.lines), name: draft || "", doctype: cfg.doctype },
 				});
 				let res = r.message;
 				if (and_submit) {
@@ -329,7 +336,7 @@
 			$main.prop("hidden", true);
 			$done.prop("hidden", false).html(`
 				<h3>${submitted ? __("{0} submitted", [esc(res.name)]) : __("Draft {0} saved", [esc(res.name)])}</h3>
-				<div class="text-muted">${esc(res.customer || customer.get_value())} · ${money(res.grand_total)}</div>
+				<div class="text-muted">${esc(res.party || customer.get_value())} · ${money(res.grand_total)}</div>
 				${submitted ? "" : `<button class="btn btn-default fs-edit">${__("Edit")}</button> <button class="btn btn-default fs-sub">${__("Submit")}</button>`}
 				<button class="btn btn-default fs-print">${__("Print")}</button>
 				<button class="btn btn-primary fs-new">${__("New")}</button>`);
@@ -366,7 +373,7 @@
 			add_row();
 			draft = d.name;
 			loaded_for = null;
-			await customer.set_value(d.customer);
+			await customer.set_value(d.party);
 			draft = d.name;
 			recalc();
 			mode();
@@ -377,7 +384,7 @@
 		// an invoice made from a Sales Order: its lines come in here, the order link kept on each
 		function apply_prefill() {
 			const pf = window.vibe_fast_prefill;
-			if (!pf || cfg.doctype !== "Sales Invoice") return;
+			if (!pf || pf.doctype !== cfg.doctype) return;
 			window.vibe_fast_prefill = null;
 			draft = null;
 			$done.prop("hidden", true).empty();
@@ -386,7 +393,7 @@
 			pf.lines.forEach((l) => {
 				const $tr = add_row();
 				$tr.data("pick", { c: l.code, n: l.item_name });
-				$tr.data("link", { sales_order: l.sales_order, so_detail: l.so_detail });
+				$tr.data("link", { order: l.order, order_detail: l.order_detail });
 				$tr.find(".fs-item").val(l.item_name || l.code);
 				$tr.find(".fs-billed").val(l.billed || "");
 				$tr.find(".fs-qty").val(l.qty);
@@ -394,7 +401,7 @@
 			});
 			add_row();
 			loaded_for = null;
-			customer.set_value(pf.customer);
+			customer.set_value(pf.party);
 			recalc();
 			mode();
 			note("");
@@ -455,7 +462,7 @@
 		const store = frappe.session.user !== "Administrator"; // the Administrator keeps the normal forms, and gets the links too
 		const kinds = Object.values(KINDS);
 		const hide = () => {
-			const sel = kinds.map((k) => `a[href*="${k.slug}"]`).flatMap((x) => [`.body-sidebar ${x}`, `.desk-sidebar ${x}`, `.layout-side-section ${x}`, `.shortcut-widget-box ${x}`]).join(", ");
+			const sel = kinds.filter((k) => k.hide).map((k) => `a[href*="${k.slug}"]`).flatMap((x) => [`.body-sidebar ${x}`, `.desk-sidebar ${x}`, `.layout-side-section ${x}`, `.shortcut-widget-box ${x}`]).join(", ");
 			if (store) document.querySelectorAll(sel).forEach((a) => {
 				if (a.closest(".vibe-fast-link")) return;
 				const box = a.closest(".sidebar-item-container, .sidebar-child-item, .shortcut-widget-box, li") || a;
@@ -497,15 +504,15 @@
 						frm.change_custom_button_type(__("Edit in Fast Entry"), null, "primary");
 					}
 					const items = frm.doc.items || [];
-					const blank = frm.is_new() && !frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from && !items.some((r) => r.item_code);
+					const blank = frm.is_new() && !frm.doc[k.party] && !frm.doc.is_return && !frm.doc.amended_from && !items.some((r) => r.item_code);
 					if (blank && store) return frappe.set_route(k.route);
-					// "Create > Sales Invoice" from a Sales Order: the lines go to Fast Sale, with the order link
-					if (store && k.doctype === "Sales Invoice" && frm.is_new() && frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from
-						&& items.length && items.every((r) => r.sales_order && r.so_detail)) {
+					// "Create > Sales/Purchase Invoice" from an order: the lines go to the Fast page, with the order link
+					if (store && k.order && frm.is_new() && frm.doc[k.party] && !frm.doc.is_return && !frm.doc.amended_from
+						&& items.length && items.every((r) => r[k.order[0]] && r[k.order[1]])) {
 						window.vibe_fast_prefill = {
-							customer: frm.doc.customer,
-							sales_order: items[0].sales_order,
-							lines: items.map((r) => ({ code: r.item_code, item_name: r.item_name, billed: r.custom_billed_as || "", qty: r.qty, rate: r.rate, sales_order: r.sales_order, so_detail: r.so_detail })),
+							doctype: k.doctype,
+							party: frm.doc[k.party],
+							lines: items.map((r) => ({ code: r.item_code, item_name: r.item_name, billed: r.custom_billed_as || "", qty: r.qty, rate: r.rate, order: r[k.order[0]], order_detail: r[k.order[1]] })),
 						};
 						frappe.set_route(k.route);
 					}

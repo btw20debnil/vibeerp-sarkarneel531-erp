@@ -76,7 +76,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
-    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js?v=20261219e",
+    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js?v=20261219f",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",
@@ -106,6 +106,7 @@ has_permission["Journal Entry"] = "sarkarneel531_erp.vibe_parts.journal_scope.en
 for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
     ("Sales Order", "before_validate", "sarkarneel531_erp.vibe_parts.fast_entry.fill_delivery_date"),
+    ("Purchase Order", "before_validate", "sarkarneel531_erp.vibe_parts.fast_entry.fill_delivery_date"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
     ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
