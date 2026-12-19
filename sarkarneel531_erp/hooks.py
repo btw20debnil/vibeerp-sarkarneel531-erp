@@ -86,7 +86,6 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
-    "/assets/sarkarneel531_erp/js/vibe_fast_sale.js",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
     "/assets/sarkarneel531_erp/js/vibe_name_once.js",
@@ -115,8 +114,8 @@ permission_query_conditions["Journal Entry"] = "sarkarneel531_erp.vibe_parts.jou
 has_permission["Journal Entry"] = "sarkarneel531_erp.vibe_parts.journal_scope.entry_has_permission"
 for _dt, _ev, _fn in [
     ("User", "validate", "sarkarneel531_erp.vibe_parts.cost_guard.apply_role_profile"),
-    ("Sales Order", "before_validate", "sarkarneel531_erp.vibe_parts.fast_entry.fill_delivery_date"),
-    ("Purchase Order", "before_validate", "sarkarneel531_erp.vibe_parts.fast_entry.fill_delivery_date"),
+    ("Sales Order", "before_validate", "sarkarneel531_erp.vibe_parts.order_dates.fill_delivery_date"),
+    ("Purchase Order", "before_validate", "sarkarneel531_erp.vibe_parts.order_dates.fill_delivery_date"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.carry_billed_as"),
     ("POS Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
     ("Sales Invoice", "before_validate", "sarkarneel531_erp.vibe_parts.item_alias.pos_billed_as_from_map"),
@@ -287,8 +286,8 @@ override_whitelisted_methods["frappe.desk.search.search_link"] = "sarkarneel531_
 
 # --- Update Stock (Purchase Invoice) and Maintain Stock (Item) are ticked to start with ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.stock_defaults.setup')
-after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.fast_entry.hide_delivery_date')
-after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.fast_entry.hide_delivery_date')
+after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.order_dates.hide_delivery_date')
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.order_dates.hide_delivery_date')
 
 # --- Cash sent to the head store shows Pending until it is received, then Completed on both sides ---
 for _dt in ["Supplier Payment", "Customer Payment"]:

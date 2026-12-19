@@ -21,7 +21,6 @@
 		item_code(frm, cdt, cdn) {
 			const row = locals[cdt][cdn];
 			delete state[cdn];
-			if (frm.__fast_adding) return; // the Fast Entry screen brings its own rate
 			if (!row.item_code || row.is_free_item || frm.doc.is_return || !frm.doc.customer || frm.doc.docstatus !== 0) return;
 			const item = row.item_code;
 			frappe.call({

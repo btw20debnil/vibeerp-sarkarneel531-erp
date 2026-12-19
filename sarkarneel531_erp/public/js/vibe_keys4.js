@@ -232,6 +232,17 @@
 		step();
 	};
 
+	// A line of the open list chosen with the arrow keys is what the user sees and wants: take it and move on at once.
+	const takeArrowed = (t, row, grid, fieldname, ctl) => {
+		if (!arrowed || !ctl || !ctl.df || ctl.df.fieldtype !== "Link") return false;
+		const list = openList(t, ctl);
+		if (!list || !isRecord(list)) return false; // "Create new", "Advanced Search": the usual way
+		waiting = null;
+		pickLine(list);
+		forward(grid, row, fieldname);
+		return true;
+	};
+
 	// Open a line and put the cursor in its first (or last) box.
 	const focusLine = (grid, name, last, tries = 0) => {
 		const row = document.querySelector(`.grid-row[data-name="${name}"]`);
@@ -298,6 +309,11 @@
 			const table = line && window.cur_frm && DOCTYPES.includes(cur_frm.doctype) && gridOf(line);
 			const field = t.closest("[data-fieldname]")?.getAttribute("data-fieldname");
 			const box = table && controlOf(line, field);
+			if (box && takeArrowed(t, line, table, field, box)) {
+				e.preventDefault();
+				e.stopPropagation();
+				return;
+			}
 			// any other Tab is the browser's own
 			if (!box || !touched || !t.value.trim() || !box.awesomplete || box.df?.fieldtype !== "Link" || box.df.options !== "Item") return;
 			e.preventDefault();
@@ -329,6 +345,11 @@
 
 		if (!window.cur_frm || !DOCTYPES.includes(cur_frm.doctype) || !t.closest(".form-layout")) return;
 		const ctl = controlOf(row, fieldname);
+		if (grid && !e.repeat && takeArrowed(t, row, grid, fieldname, ctl)) {
+			e.preventDefault();
+			e.stopPropagation();
+			return;
+		}
 		if (grid && touched && t.value.trim() && ctl && ctl.awesomplete && ctl.df && ctl.df.fieldtype === "Link") {
 			e.preventDefault();
 			e.stopPropagation();

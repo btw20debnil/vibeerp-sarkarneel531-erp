@@ -9,13 +9,13 @@
 	const dirty = () => {
 		try { return !!(window.cur_frm && cur_frm.is_dirty && cur_frm.is_dirty()); } catch (e) { return false; }
 	};
-	const busy = () => dirty() || !!document.querySelector(".modal.show") || /fast-(sale|order|purchase)/.test(location.pathname) && [...document.querySelectorAll(".fs-item,.fs-qty,.fs-rate")].some((i) => i.value);
+	const busy = () => dirty() || !!document.querySelector(".modal.show");
 
 	async function check() {
 		if (reloading || !window.frappe || !frappe.session || frappe.session.user === "Guest") return;
 		let v;
 		try {
-			const r = await fetch("/api/method/sarkarneel531_erp.vibe_parts.fast_entry.app_version", { credentials: "same-origin", cache: "no-store" });
+			const r = await fetch("/api/method/sarkarneel531_erp.vibe_parts.app_version.app_version", { credentials: "same-origin", cache: "no-store" });
 			if (!r.ok) return;
 			v = (await r.json()).message;
 		} catch (e) { return; }
