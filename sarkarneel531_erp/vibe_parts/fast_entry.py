@@ -157,3 +157,23 @@ def load_draft(name: str):
                   for r in doc.items],
     }
 
+
+
+# ---- Sales Order: the Delivery Date boxes are hidden (an order here is not scheduled for a day) ----
+def hide_delivery_date():
+    """Hide Delivery Date on the Sales Order and its lines. The date is still filled (today) so ERPNext's own check passes."""
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+    for doctype, field in (("Sales Order", "delivery_date"), ("Sales Order Item", "delivery_date")):
+        make_property_setter(doctype, field, "hidden", "1", "Check")
+        make_property_setter(doctype, field, "reqd", "0", "Check")
+
+
+def fill_delivery_date(doc, method=None):
+    """A hidden Delivery Date still needs a value: the order date."""
+    date = doc.get("transaction_date") or frappe.utils.today()
+    if not doc.get("delivery_date"):
+        doc.delivery_date = date
+    for row in doc.get("items") or []:
+        if not row.get("delivery_date"):
+            row.delivery_date = doc.delivery_date

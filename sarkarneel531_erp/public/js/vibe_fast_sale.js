@@ -425,11 +425,12 @@
 	}
 
 	// ---- store logins: the Sales Invoice and Sales Order forms are hidden for new entries; Fast Sale / Fast Order take their place ----
-	if (frappe.session.user !== "Administrator") {
+	{
+		const store = frappe.session.user !== "Administrator"; // the Administrator keeps the normal forms, and gets the links too
 		const kinds = Object.values(KINDS);
 		const hide = () => {
 			const sel = kinds.map((k) => `a[href*="${k.slug}"]`).flatMap((x) => [`.body-sidebar ${x}`, `.desk-sidebar ${x}`, `.layout-side-section ${x}`, `.shortcut-widget-box ${x}`]).join(", ");
-			document.querySelectorAll(sel).forEach((a) => {
+			if (store) document.querySelectorAll(sel).forEach((a) => {
 				if (a.closest(".vibe-fast-link")) return;
 				const box = a.closest(".sidebar-item-container, .sidebar-child-item, .shortcut-widget-box, li") || a;
 				box.style.display = "none";
@@ -464,9 +465,9 @@
 					if (!frm.is_new()) frm.add_custom_button(__(k.fresh), () => frappe.set_route(k.route));
 					const items = frm.doc.items || [];
 					const blank = frm.is_new() && !frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from && !items.some((r) => r.item_code);
-					if (blank) return frappe.set_route(k.route);
+					if (blank && store) return frappe.set_route(k.route);
 					// "Create > Sales Invoice" from a Sales Order: the lines go to Fast Sale, with the order link
-					if (k.doctype === "Sales Invoice" && frm.is_new() && frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from
+					if (store && k.doctype === "Sales Invoice" && frm.is_new() && frm.doc.customer && !frm.doc.is_return && !frm.doc.amended_from
 						&& items.length && items.every((r) => r.sales_order && r.so_detail)) {
 						window.vibe_fast_prefill = {
 							customer: frm.doc.customer,
