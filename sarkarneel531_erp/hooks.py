@@ -375,3 +375,5 @@ after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.store_menus
 doc_events.setdefault("User", {})["before_insert"] = _vp_add(doc_events.get("User", {}).get("before_insert"),
                                                              "sarkarneel531_erp.vibe_parts.store_menus.new_user")
 doctype_js["User"] = _vp_add(doctype_js.get("User"), "public/js/vibe_user_store_admin.js")
+# the menus follow the roles, last of the User checks (store_menus.set_menus)
+doc_events.setdefault("User", {})["validate"] = _vp_add(doc_events.get("User", {}).get("validate"), "sarkarneel531_erp.vibe_parts.store_menus.set_menus")

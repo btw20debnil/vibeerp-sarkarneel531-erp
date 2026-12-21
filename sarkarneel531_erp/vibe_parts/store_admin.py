@@ -105,12 +105,9 @@ def check_roles(doc, method=None):
     if doc.is_new():
         doc.user_type = "System User"
         doc.send_welcome_email = 0
-    # a store admin cannot change which menus a user gets (the RG Store module profile, store_menus.py)
+    # a store admin cannot pick profiles; the menus follow the roles (store_menus.set_menus)
     if old:
-        doc.module_profile = old.module_profile
         doc.role_profile_name = old.role_profile_name
-    elif frappe.db.exists("Module Profile", "RG Store"):
-        doc.module_profile = "RG Store"
 
 
 def copy_limits(doc, method=None):
