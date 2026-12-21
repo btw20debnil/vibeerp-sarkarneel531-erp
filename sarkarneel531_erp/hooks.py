@@ -356,3 +356,7 @@ for _dt in ("Sales Order", "Sales Invoice", "Purchase Order", "Purchase Invoice"
     doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
         doc_events.get(_dt, {}).get("before_validate"), "sarkarneel531_erp.vibe_parts.line_description.copy_description"
     )
+
+# --- Store admins rename their own store's items (item_rename.py) ---
+for _ev in ("before_rename", "after_rename"):
+    doc_events.setdefault("Item", {})[_ev] = _vp_add(doc_events.get("Item", {}).get(_ev), f"sarkarneel531_erp.vibe_parts.item_rename.{_ev}")

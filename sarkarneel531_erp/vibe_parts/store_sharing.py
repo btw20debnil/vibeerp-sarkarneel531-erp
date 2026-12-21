@@ -125,7 +125,15 @@ def item_conditions(user=None):
     return conditions("Item", user)
 
 
+CHANGE = {"write", "rename", "delete", "cancel", "submit", "amend"}
+
+
 def item_has_permission(doc, ptype=None, user=None):
+    """Items shared by another store can be seen and used, but only the login's own store's items can be changed."""
+    if ptype in CHANGE:
+        store = my_store(user)
+        if store and not doc.get("__islocal") and doc.get("creation"):
+            return (doc.get(MARK["Item"]) or "") in mark_values("Item", {store})
     return has_perm("Item", doc, user)
 
 
