@@ -57,6 +57,10 @@ def run():
 
     make_store_logins.run()
     counter()
+    # the app's own save rules do not run during its install: the new logins get their menus (RG Store) here
+    from sarkarneel531_erp.vibe_parts import store_menus
+
+    store_menus.setup()
     done()
 
 

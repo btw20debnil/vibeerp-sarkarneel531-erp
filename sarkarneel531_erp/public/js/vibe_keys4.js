@@ -14,7 +14,8 @@
 	const SKIPPED = ["custom_billed_as"]; // boxes the Enter and Backspace keys pass over
 	const typeable = (t) => t && t.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file", "range", "hidden"].includes(t.type);
 	const usable = (el) => el && !el.disabled && !el.readOnly && el.offsetParent !== null && el.type !== "checkbox" && el.type !== "hidden";
-	const go = (el) => setTimeout(() => { el.focus(); el.select && el.select(); }, 0);
+	// the cursor moves at once, so a key typed straight after Enter lands in the new box; the text is selected a moment later
+	const go = (el) => { el.focus(); setTimeout(() => { if (document.activeElement === el && el.select) el.select(); }, 0); };
 
 	let fresh = null; // the box just moved into: typing replaces its value
 	let touched = false; // typed or arrowed in the current box

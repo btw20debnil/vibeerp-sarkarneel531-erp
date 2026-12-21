@@ -88,6 +88,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
     "/assets/sarkarneel531_erp/js/vibe_keep_typed.js",
     "/assets/sarkarneel531_erp/js/vibe_order_dates.js",
+    "/assets/sarkarneel531_erp/js/vibe_hide_closed_links.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
@@ -366,3 +367,11 @@ for _dt in ("Sales Invoice", "Purchase Invoice", "POS Invoice"):
     doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
         doc_events.get(_dt, {}).get("before_validate"), "sarkarneel531_erp.vibe_parts.order_dates.fill_due_date"
     )
+
+# --- What the stores see and may do: no Assets / Manufacturing / Projects / Delivery Note; invoices for sales and purchase
+# users (store_menus.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.store_menus.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.store_menus.setup")
+doc_events.setdefault("User", {})["before_insert"] = _vp_add(doc_events.get("User", {}).get("before_insert"),
+                                                             "sarkarneel531_erp.vibe_parts.store_menus.new_user")
+doctype_js["User"] = _vp_add(doctype_js.get("User"), "public/js/vibe_user_store_admin.js")

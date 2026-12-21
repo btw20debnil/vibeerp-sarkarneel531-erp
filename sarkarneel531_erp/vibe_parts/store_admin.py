@@ -39,21 +39,50 @@ def is_store_admin(user=None):
     return STORE_ADMIN in roles and "System Manager" not in roles
 
 
+def _same_store_users(user):
+    """The logins limited to this login's own company (and so its store)."""
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    return frappe.get_all("User Permission", filters={"allow": "Company", "for_value": user_company(user)}, pluck="user", distinct=True)
+
+
+def _limited(user):
+    from sarkarneel531_erp.vibe_parts.store_sharing import my_store
+
+    return bool(my_store(user))
+
+
 def user_conditions(user=None):
+    """A store admin sees the users they made and themselves; any other store login only its own store's users."""
     user = user or frappe.session.user
-    if not is_store_admin(user):
-        return ""
-    return f"(`tabUser`.owner = {frappe.db.escape(user)} or `tabUser`.name = {frappe.db.escape(user)})"
+    me = frappe.db.escape(user)
+    if is_store_admin(user):
+        return f"(`tabUser`.owner = {me} or `tabUser`.name = {me})"
+    if _limited(user):
+        same = ", ".join(frappe.db.escape(u) for u in _same_store_users(user)) or "''"
+        return f"(`tabUser`.name = {me} or `tabUser`.name in ({same}))"
+    return ""
 
 
 def user_has_permission(doc, ptype=None, user=None):
     """True when allowed, False when not (this Frappe treats None as refused)."""
     user = user or frappe.session.user
-    if not is_store_admin(user):
-        return True
-    if doc.get("__islocal") or not doc.get("creation"):  # a new user being made
-        return True
-    return doc.get("name") == user or doc.get("owner") == user
+    if is_store_admin(user):
+        if doc.get("__islocal") or not doc.get("creation"):  # a new user being made
+            return True
+        return doc.get("name") == user or doc.get("owner") == user
+    if _limited(user):
+        return doc.get("name") == user or (ptype in (None, "read", "select") and doc.get("name") in _same_store_users(user))
+    return True
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def grantable_roles():
+    """The roles the logged-in store admin may give (empty for others: they are not limited here)."""
+    actor = frappe.session.user
+    if not is_store_admin(actor):
+        return []
+    return sorted(set(frappe.get_all("Role", filters={GRANT_FIELD: 1, "disabled": 0}, pluck="name")) & set(frappe.get_roles(actor)))
 
 
 def check_roles(doc, method=None):
@@ -76,6 +105,12 @@ def check_roles(doc, method=None):
     if doc.is_new():
         doc.user_type = "System User"
         doc.send_welcome_email = 0
+    # a store admin cannot change which menus a user gets (the RG Store module profile, store_menus.py)
+    if old:
+        doc.module_profile = old.module_profile
+        doc.role_profile_name = old.role_profile_name
+    elif frappe.db.exists("Module Profile", "RG Store"):
+        doc.module_profile = "RG Store"
 
 
 def copy_limits(doc, method=None):

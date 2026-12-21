@@ -32,6 +32,8 @@ def run(password=None):
             for role in ROLES + extra:
                 if frappe.db.exists("Role", role):
                     user.append("roles", {"role": role})
+            if frappe.db.exists("Module Profile", "RG Store"):
+                user.module_profile = "RG Store"  # the store menus (store_menus.py)
             user.flags.no_welcome_mail = True
             user.insert(ignore_permissions=True)
             for allow, value, default in (("Company", company, 1), ("Item Group", group, 0)):
