@@ -87,6 +87,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
     "/assets/sarkarneel531_erp/js/vibe_keep_typed.js",
+    "/assets/sarkarneel531_erp/js/vibe_order_dates.js",
     "/assets/sarkarneel531_erp/js/vibe_backspace_edit.js",
     "/assets/sarkarneel531_erp/js/vibe_item_all.js",
     "/assets/sarkarneel531_erp/js/vibe_no_tax.js",
@@ -348,9 +349,10 @@ override_whitelisted_methods["frappe.desk.query_report.export_query"] = "sarkarn
 # an order has no delivery date here, so the list never calls it Overdue
 doctype_list_js["Sales Order"] = _vp_add(doctype_list_js.get("Sales Order"), "public/js/vibe_no_overdue_list.js")
 
-# --- Purchase Order lines: no Unit or Warehouse column; a plain Description box after Billed as (po_lines.py) ---
-after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.po_lines.setup")
-after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.po_lines.setup")
-doc_events.setdefault("Purchase Order", {})["before_validate"] = _vp_add(
-    doc_events.get("Purchase Order", {}).get("before_validate"), "sarkarneel531_erp.vibe_parts.po_lines.copy_description"
-)
+# --- A Description box on order and invoice lines; no Unit or Warehouse column on Purchase Orders (line_description.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.line_description.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.line_description.setup")
+for _dt in ("Sales Order", "Sales Invoice", "Purchase Order", "Purchase Invoice"):
+    doc_events.setdefault(_dt, {})["before_validate"] = _vp_add(
+        doc_events.get(_dt, {}).get("before_validate"), "sarkarneel531_erp.vibe_parts.line_description.copy_description"
+    )

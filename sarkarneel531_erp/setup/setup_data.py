@@ -123,7 +123,7 @@ JE_ACCOUNT_HIDE = [
     "advance_voucher_no", "is_tax_withholding_account", "is_advance", "user_remark", "against_account",
 ]
 JE_ACCOUNT_LIST = ["account", "debit_in_account_currency", "credit_in_account_currency", "cost_center", "party_type", "party"]
-SI_ITEM_LIST = ["item_code", "custom_billed_as", "qty", "rate", "uom", "amount"]
+SI_ITEM_LIST = ["item_code", "custom_billed_as", "custom_line_description", "qty", "rate", "uom", "amount"]
 
 
 def _hide(setters, doctype, meta, only_names=None):
