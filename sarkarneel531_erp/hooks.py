@@ -347,3 +347,10 @@ override_whitelisted_methods["frappe.desk.query_report.export_query"] = "sarkarn
 
 # an order has no delivery date here, so the list never calls it Overdue
 doctype_list_js["Sales Order"] = _vp_add(doctype_list_js.get("Sales Order"), "public/js/vibe_no_overdue_list.js")
+
+# --- Purchase Order lines: no Unit or Warehouse column; a plain Description box after Billed as (po_lines.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.po_lines.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.po_lines.setup")
+doc_events.setdefault("Purchase Order", {})["before_validate"] = _vp_add(
+    doc_events.get("Purchase Order", {}).get("before_validate"), "sarkarneel531_erp.vibe_parts.po_lines.copy_description"
+)

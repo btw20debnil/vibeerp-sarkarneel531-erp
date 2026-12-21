@@ -60,8 +60,8 @@
 		fresh = null;
 	}, true);
 
-	// ERPNext's answer for an item arrives a moment after the cursor has moved on and writes its own quantity (1) and rate
-	// into the line. A number box the user is typing in keeps what is typed: it goes into the line when they leave the box.
+	// ERPNext's answer for an item arrives a moment after the cursor has moved on and redraws the line with its own quantity (1)
+	// and rate. A box the user is typing in (a number or a plain text box) keeps what is typed: it goes in when they leave the box.
 	let typing = null;
 	const release = () => {
 		if (typing) delete typing.select;
@@ -84,7 +84,7 @@
 		if (proto) {
 			const own = proto.set_formatted_input;
 			proto.set_formatted_input = function () {
-				if (held(this.input) && ["Int", "Float", "Currency", "Percent"].includes(this.df?.fieldtype)) return;
+				if (held(this.input) && ["Data", "Int", "Float", "Currency", "Percent"].includes(this.df?.fieldtype)) return;
 				return own.apply(this, arguments);
 			};
 		}

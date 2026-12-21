@@ -29,7 +29,7 @@ PRINT_HTML = """<div style="font-size:12px">
 <thead><tr><th>{{ _("Sr") }}</th><th>{{ _("Item Name") }}</th><th style="text-align:right">{{ _("Quantity") }}</th><th>{{ _("per") }}</th><th style="text-align:right">{{ _("Rate") }}</th><th style="text-align:right">{{ _("Amount") }}</th></tr></thead>
 <tbody>
 {% for row in doc.items %}
-<tr><td>{{ loop.index }}</td><td>{{ row.get("custom_billed_as") or row.item_code }}</td>
+<tr><td>{{ loop.index }}</td><td>{{ row.get("custom_billed_as") or row.item_code }}{% if row.get("custom_line_description") %}<br><small>{{ row.custom_line_description }}</small>{% endif %}</td>
 <td style="text-align:right">{{ row.get_formatted("qty", doc) }}</td><td>{{ row.uom or row.stock_uom or "" }}</td>
 <td style="text-align:right">{{ row.get_formatted("rate", doc) }}</td><td style="text-align:right">{{ row.get_formatted("amount", doc) }}</td></tr>
 {% endfor %}
