@@ -43,10 +43,6 @@ PROPERTY_SETTERS: list[tuple[str, str, str, str, str]] = [
     ("Customer", "customer_type", "in_list_view", "0", "Check"),
     ("Customer", "customer_type", "in_standard_filter", "0", "Check"),
     ("Customer", "customer_type", "allow_in_quick_entry", "0", "Check"),
-    # no GSTIN on customers (the business is not GST registered); hiding it also drops it from Add Customer
-    ("Customer", "gstin", "hidden", "1", "Check"),
-    ("Customer", "gstin", "in_list_view", "0", "Check"),
-    ("Customer", "gstin", "in_standard_filter", "0", "Check"),
     # New-item pop-ups. The item list's Add Item (vibe_item_add_list.js): Item Name, aliases, Item Group, Main group.
     # ERPNext's own pop-up (from item boxes on bills) can't hold a table: Item Name, Item Group, Main group.
     # Maintain Stock and Allow Sales stay ticked on every new item (default 1) and are left out of the pop-ups.

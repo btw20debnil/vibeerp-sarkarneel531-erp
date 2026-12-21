@@ -7,12 +7,12 @@
 	const SETUP = {
 		Customer: {
 			button: __("Import customers"),
-			fields: ["customer_name", "customer_type", "customer_group", "territory", "gstin", "pan"],
+			fields: ["customer_name", "customer_type", "customer_group", "territory"],
 			hint: __("Customer Name is the only must. Customer Group and Territory are best filled in."),
 		},
 		Supplier: {
 			button: __("Import suppliers"),
-			fields: ["supplier_name", "supplier_group", "gstin", "pan"],
+			fields: ["supplier_name", "supplier_group"],
 			hint: __("Supplier Name is the only must."),
 		},
 	};

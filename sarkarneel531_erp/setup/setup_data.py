@@ -99,7 +99,7 @@ TAX_DOCTYPES = [
 ]
 HIDEABLE_TYPES = {"Section Break", "Data", "Link", "Select", "Table", "Currency", "Float", "Check", "Small Text", "Dynamic Link", "Column Break"}
 TAX_RE = re.compile(
-    r"(^|_)(tax|taxes|itc|tds|tcs|cess|igst|cgst|sgst|gst\w*|hsn\w*)(_|$)|other_charges|place_of_supply|reverse_charge"
+    r"(^|_)(tax|taxes|tds|tcs)(_|$)|other_charges"
 )
 KEEP_FIELDS = {"tax_id", "vehicle_no", "transporter"}  # not tax fields: never hidden by the pattern
 TAX_NAMES = ["shipping_rule", "other_charges_calculation", "taxes_and_charges", "tax_category"]
@@ -114,14 +114,13 @@ JE_HIDE = [
     "periodic_entry_difference_account", "get_balance_for_periodic_accounting", "auto_repeat",
     "reversal_of", "stock_entry", "payment_order", "process_deferred_accounting",
     "inter_company_journal_entry_reference", "is_system_generated", "title", "custom_remark", "remark",
-    "party_not_required", "company_gstin", "ineligibility_reason",
+    "party_not_required",
     "reference", "printing_settings", "more_info", "addtional_info", "more_info_section", "section_break_reference",
 ]
 JE_ACCOUNT_HIDE = [
     "account_type", "bank_account", "project", "account_currency", "exchange_rate", "debit", "credit",
     "reference_type", "reference_name", "reference_due_date", "reference_detail_no", "advance_voucher_type",
     "advance_voucher_no", "is_tax_withholding_account", "is_advance", "user_remark", "against_account",
-    "gst_tax_type",
 ]
 JE_ACCOUNT_LIST = ["account", "debit_in_account_currency", "credit_in_account_currency", "cost_center", "party_type", "party"]
 SI_ITEM_LIST = ["item_code", "custom_billed_as", "qty", "rate", "uom", "amount"]
@@ -182,17 +181,14 @@ def property_setters():
     return s
 
 
+# ERPNext's own tax fields (the business is not GST registered and India Compliance is not installed)
 EXTRA_TAX_FIELDS = [
     "taxes_and_charges", "taxes", "total_taxes_and_charges", "base_total_taxes_and_charges", "tax_category",
-    "taxes_section", "tax_breakup", "other_charges_calculation", "sec_tax_breakup", "gst_section", "gst_details_section",
-    "company_gstin", "billing_address_gstin", "customer_gstin", "supplier_gstin", "place_of_supply", "gst_category",
-    "is_reverse_charge", "is_export_with_gst", "ewaybill", "e_waybill_section", "einvoice_section", "irn", "ack_no",
-    "ack_date", "qrcode_image", "einvoice_status", "gst_vehicle_type", "gst_transporter_id",
+    "taxes_section", "other_charges_calculation", "sec_tax_breakup",
     "taxes_and_charges_added", "taxes_and_charges_deducted", "base_taxes_and_charges_added", "base_taxes_and_charges_deducted",
-    "item_tax_template", "item_tax_rate", "gst_treatment", "is_non_gst", "gst_hsn_code", "hsn_sac", "tax_withholding_category",
-    "apply_tds", "itc_classification", "ineligibility_reason", "tax_rate",
+    "item_tax_template", "item_tax_rate", "tax_withholding_category", "apply_tds",
 ]
-ITEM_TAX_FIELDS = ["gst_hsn_code", "item_tax_template", "taxes", "is_nil_exempt", "is_non_gst", "gst_treatment", "item_tax_rate", "hsn_sac"]
+ITEM_TAX_FIELDS = ["taxes"]
 
 
 def tax_extras():
@@ -206,7 +202,6 @@ def tax_extras():
         if frappe.db.exists("DocType", child):
             targets[child] = EXTRA_TAX_FIELDS
     targets["Item"] = ITEM_TAX_FIELDS
-    targets["Stock Entry Detail"] = ["gst_hsn_code"]
     for dt, names in targets.items():
         meta = frappe.get_meta(dt)
         for n in names:
@@ -224,17 +219,6 @@ def tax_extras():
             s.append((dt, n, "mandatory_depends_on", "", "Code"))
             s.append((dt, n, "depends_on", "eval:false", "Data"))
     return s
-
-
-def _no_hsn_check():
-    """India Compliance refuses documents whose items have no HSN code; this business charges no tax and the HSN field is
-    hidden, so only the HSN check is switched off. E-invoice and e-waybill settings are left alone."""
-    try:
-        if frappe.db.exists("DocType", "GST Settings") and frappe.get_meta("GST Settings").has_field("validate_hsn_code"):
-            if frappe.db.get_single_value("GST Settings", "validate_hsn_code"):
-                frappe.db.set_single_value("GST Settings", "validate_hsn_code", 0)
-    except Exception:
-        frappe.log_error(title="vibe no-tax: GST Settings validate_hsn_code could not be switched off", message=frappe.get_traceback())
 
 
 BILLED_AS_FIELDS = {
@@ -418,5 +402,4 @@ def apply():
 
     _apply_setters(property_setters())
     _apply_setters(tax_extras())
-    _no_hsn_check()
     _permissions()

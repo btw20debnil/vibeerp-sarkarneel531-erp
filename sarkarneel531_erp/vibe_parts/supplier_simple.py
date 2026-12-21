@@ -1,7 +1,6 @@
 """Supplier form, RG Spare: only the Supplier Name is shown. Every other field, section and tab of the
 Supplier form is hidden (also from the list columns and the list filters). Required fields that are hidden
-keep a default so a supplier saves with just its name: Supplier Type stays Company (its own default) and
-GST Category gets Unregistered (the business charges no GST). The tab, section and column that hold the
+keep a default so a supplier saves with just its name: Supplier Type stays Company (its own default). The tab, section and column that hold the
 Supplier Name stay visible."""
 
 import frappe
@@ -9,7 +8,7 @@ from sarkarneel531_erp.vibe_parts.setters import make_property_setter
 
 DT = "Supplier"
 KEEP = "supplier_name"
-DEFAULTS = {"gst_category": "Unregistered"}
+DEFAULTS = {}
 LAYOUT = {"Tab Break", "Section Break", "Column Break"}
 
 
