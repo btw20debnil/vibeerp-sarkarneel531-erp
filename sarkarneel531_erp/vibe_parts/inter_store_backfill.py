@@ -1,7 +1,7 @@
 """Gives the Branch company's (RG Panel) credit invoices that were booked in its own books but have no transfer entries
 yet their two linked entries, so every store's books follow the same rule. Safe to run again: a side that already has its
 entry is skipped, and nothing is done on a site that has no Head company or no Branch company. An invoice whose
-Current Account is missing is left alone and noted in the Error Log."""
+store party cannot be made is left alone and noted in the Error Log."""
 
 import frappe
 

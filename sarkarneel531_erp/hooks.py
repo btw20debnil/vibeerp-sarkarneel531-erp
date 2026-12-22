@@ -400,3 +400,7 @@ after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.store_trans
 for _ev, _fn in (("before_cancel", "before_cancel"), ("on_cancel", "on_cancel"), ("on_submit", "on_submit")):
     doc_events.setdefault("Payment Entry", {})[_ev] = _vp_add(doc_events.get("Payment Entry", {}).get(_ev),
                                                               f"sarkarneel531_erp.vibe_parts.store_transaction.{_fn}")
+
+# --- Stores are parties in each other's books (RG Panel a Supplier in RG Spare, RG Spare a Customer in RG Panel): what
+#     is left on the old Current Accounts is moved onto the parties once, then those accounts are switched off ---
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store.move_old_balances')

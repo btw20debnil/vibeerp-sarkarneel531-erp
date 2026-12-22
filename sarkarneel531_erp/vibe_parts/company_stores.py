@@ -1,7 +1,7 @@
 """Which company is which store. Each store is its own company (its own books). Two fields on Company say how, so no
 company or store name is written in code:
 
-    Store name   "RG Spare", "RG Panel" ... (the name used in "RG Spare Current Account" and in the store's warehouse)
+    Store name   "RG Spare", "RG Panel" ... (the store's party name in the other store's books, and its warehouse)
     Store role   Head: the company that keeps the customers' dues (RG Spare).
                  Branch: a company whose credit sales move to the head company (RG Panel).
                  Empty: a company outside this rule (RG Shop-1 until its own rules are set up).

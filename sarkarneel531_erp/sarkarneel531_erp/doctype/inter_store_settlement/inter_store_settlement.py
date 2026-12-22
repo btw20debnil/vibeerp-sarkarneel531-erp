@@ -1,9 +1,10 @@
 """Inter-Store Settlement: RG Spare pays a store (today RG Panel, its own company) what it owes it for that store's credit sales.
 
 A RG Panel credit sale is owed by the customer to RG Spare, and RG Spare owes the same amount to the selling
-store until it settles (inter_store.py). Submitting this form pays it out with one linked journal entry in each company:
-    entry in RG Spare's company:  Debit "RG Panel Current Account", Credit RG Spare's cash (or the account chosen)
-    entry in RG Panel's company:  Debit the store's cash (or the account chosen), Credit "RG Spare Current Account"
+store until it settles (inter_store.py). Each store is a party in the other's books: RG Panel is a Supplier in RG Spare's,
+RG Spare is a Customer in RG Panel's. Submitting this form pays it out with one linked journal entry in each company:
+    entry in RG Spare's company:  Debit Supplier "RG Panel" (Creditors), Credit RG Spare's cash (or the account chosen)
+    entry in RG Panel's company:  Debit the store's cash (or the account chosen), Credit Customer "RG Spare" (Debtors)
 The amount can never be more than RG Spare owes that store. Cancelling the form cancels both entries. Only an Accounts
 Manager or System Manager can make or cancel it. ERPNext does the posting."""
 
@@ -13,7 +14,7 @@ from frappe.model.document import Document
 from frappe.utils import flt
 
 from sarkarneel531_erp.vibe_parts.company_stores import company_of_store, head_company, is_branch, store_name, store_of
-from sarkarneel531_erp.vibe_parts.inter_store import SETTLEMENT, cancel_linked, current_account, due_from_store, post
+from sarkarneel531_erp.vibe_parts.inter_store import SETTLEMENT, cancel_linked, due_from_store, post, store_party
 
 
 def _cash(company):
@@ -55,14 +56,16 @@ class InterStoreSettlement(Document):
         amount = flt(self.amount)
         remark = _("Settlement {0}: RG Spare pays {1}. {2}").format(self.name, store_name(branch), self.remarks or "").strip()
         marks = {SETTLEMENT: self.name}
+        head_acc, head_pt, head_p = store_party(head, branch)
+        branch_acc, branch_pt, branch_p = store_party(branch, head)
         # one entry in each company's books; cancelled together with this form
         post(head, self.posting_date, remark, [
-            (current_account(head, branch), store_of(head), amount, 0),
+            (head_acc, store_of(head), amount, 0, {"party_type": head_pt, "party": head_p}),
             (self.paid_from_account, store_of(head), 0, amount),
         ], marks)
         entry = post(branch, self.posting_date, remark, [
             (self.paid_to_account, self.store, amount, 0),
-            (current_account(branch, head), self.store, 0, amount),
+            (branch_acc, self.store, 0, amount, {"party_type": branch_pt, "party": branch_p}),
         ], marks)
         self.db_set("journal_entry", entry)
 

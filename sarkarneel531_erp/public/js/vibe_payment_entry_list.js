@@ -6,7 +6,7 @@ frappe.listview_settings["Payment Entry"].hide_name_column = true;
 const _stx = "sarkarneel531_erp.vibe_parts.store_transaction.";
 const _stx_done = (r, listview) => {
 	const m = r.message;
-	frappe.show_alert({ message: m.draft ? __("Sent ({0}). {1} will see it as a draft to receive.", [m.name, m.head || "RG Spare"]) : __("Received: {0}", [m.name]), indicator: "green" });
+	frappe.show_alert({ message: m.draft ? __("Sent ({0}). {1} will see it as a draft to receive.", [m.name, m.to || ""]) : __("Received: {0}", [m.name]), indicator: "green" });
 	listview.refresh();
 };
 
@@ -14,8 +14,13 @@ function store_transaction_send(info, listview) {
 	const accounts = info.accounts.map((a) => a.name);
 	const kind = (n) => (info.accounts.find((a) => a.name === n) || {}).account_type;
 	const d = new frappe.ui.Dialog({
-		title: __("Send money to {0}", [info.head_store]),
+		title: __("Send money"),
 		fields: [
+			{
+				fieldname: "to_company", label: __("Send to store"), fieldtype: "Select", reqd: 1,
+				options: info.stores.map((x) => ({ value: x.company, label: x.store })),
+				default: (info.stores[0] || {}).company,
+			},
 			{ fieldname: "amount", label: __("Amount"), fieldtype: "Currency", reqd: 1 },
 			{ fieldname: "posting_date", label: __("Date"), fieldtype: "Date", default: frappe.datetime.get_today(), reqd: 1 },
 			{
@@ -44,7 +49,7 @@ function store_transaction_receive(info, listview) {
 	let rows = info.pending || [];
 	const label = (r) => `${r.store} sent ${format_currency(r.paid_amount)} by ${(r.via || "cash").toLowerCase()} on ${frappe.datetime.str_to_user(r.posting_date)}${r.reference_no ? " (" + r.reference_no + ")" : ""}`;
 	const d = new frappe.ui.Dialog({
-		title: __("Receive from stores"),
+		title: __("Receive money"),
 		fields: [
 			{ fieldname: "pending_html", fieldtype: "HTML" },
 			{
@@ -85,16 +90,16 @@ frappe.listview_settings["Payment Entry"].onload = function (listview) {
 		callback(r) {
 			const info = r.message || {};
 			if (!info.mode) return;
-			listview.page.add_inner_button(__("Store Transaction"), () => {
-				frappe.call({
-					method: _stx + "info",
-					callback(r2) {
-						const i = r2.message;
-						if (i.mode === "send") store_transaction_send(i, listview);
-						else store_transaction_receive(i, listview);
-					},
-				});
+			const open = (which) => frappe.call({
+				method: _stx + "info",
+				callback(r2) {
+					const i = r2.message || {};
+					if (which === "send") store_transaction_send(i, listview);
+					else store_transaction_receive(i, listview);
+				},
 			});
+			listview.page.add_inner_button(__("Send money"), () => open("send"), __("Store Transaction"));
+			listview.page.add_inner_button(__("Receive money"), () => open("receive"), __("Store Transaction"));
 		},
 	});
 };

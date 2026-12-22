@@ -5,7 +5,7 @@ Each store is its own company (company_stores.py). A credit sale (desk Sales Inv
 cost and profit all on the selling store (the invoice's cost centre is the store, its Store column says which store, and
 its remarks say "Sold at RG Panel").
 When the invoice is submitted, inter_store.py makes the two linked transfer entries by itself, one in each company, so
-the customer's dues move to RG Spare's books and the selling store is left with "due from RG Spare". A credit note
+the customer's dues move to RG Spare's books and the selling store is left with Customer "RG Spare" owing it. A credit note
 (return) of such an invoice carries the store and "Return of a sale at ..." in its remarks, and its transfer is the
 reverse.
 RG Shop-1 is not in this rule yet: its company has no Store role until its own rules are set up.
