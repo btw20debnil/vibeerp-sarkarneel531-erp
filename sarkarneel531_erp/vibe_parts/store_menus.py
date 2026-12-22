@@ -6,7 +6,7 @@ Menus by role (every login that is not a System Manager; the Administrator keeps
   Stock User and Item Manager Stock, Accounts User Accounts (several roles: each one's modules). Worked out again
   whenever the user is saved, so a change of roles changes the menus.
 Hidden from all store logins:
-- the Assets, Manufacturing and Projects modules (Timesheet belongs to Projects): out of the menus through the Module
+- the Assets, Manufacturing, Projects (Timesheet belongs to Projects) and Quality modules: out of the menus through the Module
   Profile "RG Store" (a user made later gets it too), and no role but System Manager may open their screens, so they
   cannot be reached by address either.
 - Delivery Note and Delivery Trip: likewise only System Manager (stock moves with the invoices here), and the reports
@@ -26,8 +26,10 @@ ROLE_MODULES = {
     "Stock User": ["Stock"], "Stock Manager": ["Stock"], "Item Manager": ["Stock"],
     "Accounts User": ["Accounts"], "Accounts Manager": ["Accounts"],
 }
-BLOCKED = ["Assets", "Manufacturing", "Projects"]
-CLOSED = ["Delivery Note", "Delivery Trip"]  # outside the blocked modules (they are Stock), closed the same way
+BLOCKED = ["Assets", "Manufacturing", "Projects", "Quality Management"]
+HIDDEN_FOR_ALL = ["Quality"]  # workspaces out of the menus for everyone, the Administrator included (vibe_hide_closed_links.js)
+CLOSED = ["Delivery Note", "Delivery Trip", "Quality Inspection", "Quality Inspection Template", "Quality Inspection Parameter",
+          "Quality Inspection Parameter Group"]  # outside the blocked modules (they are Stock), closed the same way
 KEEP_ROLES = {"System Manager", "Administrator"}
 BILL_FIELDS = {
     "Sales Invoice": ["project", "time_sheet_list", "timesheets", "total_billing_hours", "total_billing_amount"],
@@ -64,6 +66,9 @@ def setup():
                 make_property_setter(dt, f, "hidden", "1", "Check", validate_fields_for_doctype=False)
                 make_property_setter(dt, f, "print_hide", "1", "Check", validate_fields_for_doctype=False)
     bill_rights()
+    for ws in HIDDEN_FOR_ALL:
+        if frappe.db.exists("Workspace", ws) and not frappe.db.get_value("Workspace", ws, "is_hidden"):
+            frappe.db.set_value("Workspace", ws, "is_hidden", 1, update_modified=False)
     frappe.clear_cache()
 
 

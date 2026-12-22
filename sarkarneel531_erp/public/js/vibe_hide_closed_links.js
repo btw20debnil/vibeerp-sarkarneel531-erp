@@ -1,4 +1,4 @@
-// Module pages (Stock, Selling...) list every report and screen of the module, also those this login may not open
+// The Quality workspace is out of the menus for everyone. Module pages (Stock, Selling...) list every report and screen of the module, also those this login may not open
 // (Delivery Note, Timesheet, Assets, Manufacturing, Projects are closed to the stores: store_menus.py). Those links are
 // hidden, so a store login only sees what it can use. ERPNext's getting-started checklist is hidden for store logins too.
 (() => {
@@ -16,7 +16,16 @@
 		if (!m || !readable) return true;
 		return readable.has(m[1]) || !frappe.boot.user.all_doctype_slugs?.has?.(m[1]);
 	};
+	// out of the menus for everyone, the Administrator too (the module is closed to store logins in store_menus.py)
+	const HIDDEN_FOR_ALL = ["Quality"];
+	const hideForAll = () => {
+		document.querySelectorAll("a[title], button[title], a[aria-label], button[aria-label], .sidebar-item-container[item-name]").forEach((el) => {
+			const name = el.getAttribute("title") || el.getAttribute("aria-label") || el.getAttribute("item-name");
+			if (HIDDEN_FOR_ALL.includes(name) && el.style.display !== "none") el.style.display = "none";
+		});
+	};
 	const sweep = () => {
+		hideForAll();
 		if (!frappe.boot || !frappe.boot.user || boss()) return;
 		if (!readable) {
 			readable = new Set((frappe.boot.user.can_read || []).map(slug));
