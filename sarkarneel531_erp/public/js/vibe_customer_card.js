@@ -10,7 +10,6 @@
 		"Sales Order": { field: "customer" },
 		"POS Invoice": { field: "customer" },
 		"Proforma Invoice": { field: "customer" },
-		"Customer Payment": { field: "customer" },
 		Quotation: { field: "party_name", when: (doc) => doc.quotation_to === "Customer" },
 		"Payment Entry": { field: "party", when: (doc) => doc.party_type === "Customer" },
 	};

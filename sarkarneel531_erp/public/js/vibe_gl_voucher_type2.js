@@ -8,7 +8,7 @@
 				fieldname: "voucher_type",
 				label: __("Voucher Type"),
 				fieldtype: "Select",
-				options: "\nSales Invoice\nPurchase Invoice\nPayment Entry\nJournal Entry\nStock Entry\nDelivery Note\nPurchase Receipt\nCustomer Payment\nSupplier Payment",
+				options: "\nSales Invoice\nPurchase Invoice\nPayment Entry\nJournal Entry\nStock Entry\nDelivery Note\nPurchase Receipt",
 			});
 		}
 		if (r && !r.__vibe_fmt) {

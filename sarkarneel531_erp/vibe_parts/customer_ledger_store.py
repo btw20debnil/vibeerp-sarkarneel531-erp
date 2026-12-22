@@ -11,7 +11,7 @@ reverse.
 RG Shop-1 is not in this rule yet: its company has no Store role until its own rules are set up.
 RG Spare's own sales, sales to another store (the In transit flow) and counter bills keep their own books (they only
 get the Store column filled with the store that sold). ERPNext does the posting.
-The daily cash a store hands over is entered at RG Spare with Receive Payment ("Cash sent by store")."""
+"""
 
 import frappe
 from frappe import _

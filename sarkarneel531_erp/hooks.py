@@ -66,8 +66,6 @@ for _dt, _ev, _fn in [
 # vibe_keys4.js, vibe_item_names2.js and vibe_stock_query2.js load once, through app_include_js below
 for _dt, _path in [("Sales Invoice", "public/js/vibe_sales_entry.js"), ("Sales Invoice", "public/js/vibe_credit_store2.js"),
                    ("Purchase Order", "public/js/vibe_purchase_store.js"), ("Purchase Invoice", "public/js/vibe_purchase_store.js"),
-                   ("Supplier Payment", "public/js/vibe_supplier_payment2.js"),
-                   ("Customer Payment", "public/js/vibe_customer_payment.js"),
                    # the customer's last rate for an item fills in the rate
                    ("Sales Order", "public/js/vibe_last_rate.js"), ("Sales Invoice", "public/js/vibe_last_rate.js"),
                    ]:
@@ -199,18 +197,16 @@ doctype_list_js["Item"] = _vp_add(
 doctype_list_js["Customer"] = _vp_add(doctype_list_js.get("Customer"), "public/js/vibe_party_import_list.js")
 doctype_list_js["Supplier"] = _vp_add(doctype_list_js.get("Supplier"), "public/js/vibe_party_import_list.js")
 
-# --- Pay Supplier button, and Accept from Store (RG Shop-1 only), on the Purchase Invoice list ---
+# --- Accept from Store (RG Shop-1 only) on the Purchase Invoice list ---
 doctype_list_js["Purchase Invoice"] = _vp_add(
     doctype_list_js.get("Purchase Invoice"),
-    "public/js/vibe_pay_supplier_list.js",
     "public/js/vibe_accept_store_list2.js",
 )
 
-# --- In transit / Received, and the Receive Payment button, on the Sales Invoice list ---
+# --- In transit / Received on the Sales Invoice list ---
 doctype_list_js["Sales Invoice"] = _vp_add(
     doctype_list_js.get("Sales Invoice"),
     "public/js/vibe_transfer_status_list.js",
-    "public/js/vibe_receive_payment_list.js",
 )
 
 # --- Main group on Item ---
@@ -259,12 +255,6 @@ for _dt in ["Purchase Invoice", "Sales Invoice", "Purchase Order", "Sales Order"
             "Stock Entry", "Delivery Note", "Purchase Receipt"]:
     doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_default_company_list.js")
 
-# --- RG Shop-1's payment to RG Spare is offered to RG Spare to receive (its Receive Payment shows it, amount can be changed) ---
-for _ev in ["on_submit", "on_cancel"]:
-    doc_events.setdefault("Customer Payment", {})[_ev] = _vp_add(doc_events.get("Customer Payment", {}).get(_ev),
-                                                                 "sarkarneel531_erp.vibe_parts.store_payment.on_receive")
-permission_query_conditions["Customer Payment"] = "sarkarneel531_erp.vibe_parts.store_payment.customer_payment_conditions"
-
 # --- The full Item form saves without an alias (an empty alias row is dropped before the check) ---
 doctype_js["Item"] = _vp_add(doctype_js.get("Item"), "public/js/vibe_item_blank_alias.js")
 
@@ -297,10 +287,8 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.stock_defau
 after_install = _vp_add(after_install, 'sarkarneel531_erp.vibe_parts.order_dates.hide_delivery_date')
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.order_dates.hide_delivery_date')
 
-# --- Cash sent to the head store shows Pending until it is received, then Completed on both sides ---
-for _dt in ["Supplier Payment", "Customer Payment"]:
-    doctype_list_js[_dt] = _vp_add(doctype_list_js.get(_dt), "public/js/vibe_store_cash_status_list.js")
-doctype_js["Supplier Payment"] = _vp_add(doctype_js.get("Supplier Payment"), "public/js/vibe_store_cash_status_list.js")
+# --- Old Customer Payment / Supplier Payment doctypes are removed on migrate ---
+after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.remove_old_payments.cleanup')
 
 # --- A store that buys from the head store has that one supplier only ---
 doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get("Supplier", {}).get("before_insert"),
@@ -401,3 +389,10 @@ doc_events.setdefault("Payment Entry", {})["before_validate"] = _vp_add(
     "sarkarneel531_erp.vibe_parts.tally_voucher.set_type",
 )
 doctype_list_js["Payment Entry"] = _vp_add(doctype_list_js.get("Payment Entry"), "public/js/vibe_payment_entry_list.js")
+
+# --- Store Transaction: a store sends money to the head, the head receives it (store_transaction.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.store_transaction.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.store_transaction.setup")
+for _ev, _fn in (("before_cancel", "before_cancel"), ("on_cancel", "on_cancel")):
+    doc_events.setdefault("Payment Entry", {})[_ev] = _vp_add(doc_events.get("Payment Entry", {}).get(_ev),
+                                                              f"sarkarneel531_erp.vibe_parts.store_transaction.{_fn}")

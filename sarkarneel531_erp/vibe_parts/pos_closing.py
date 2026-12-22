@@ -1,5 +1,4 @@
-"""POS Closing Entry: cash denomination count and the difference vs expected cash. The day's cash is not settled here: the
-store sends it with Pay Supplier, and the head store receives it with Receive Payment (store_payment.py)."""
+"""POS Closing Entry: cash denomination count and the difference vs expected cash. The day's cash is not settled here (use Payment Entry)."""
 
 import frappe
 from frappe import _
