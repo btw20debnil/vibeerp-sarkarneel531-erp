@@ -21,6 +21,7 @@ const _stx_done = (r, listview) => {
 function store_transaction_send(info, listview) {
 	const accounts = info.accounts.map((a) => a.name);
 	const kind = (n) => (info.accounts.find((a) => a.name === n) || {}).account_type;
+	const bal = (n) => flt((info.accounts.find((a) => a.name === n) || {}).balance);
 	const d = new frappe.ui.Dialog({
 		title: __("Send money"),
 		fields: [
@@ -35,12 +36,25 @@ function store_transaction_send(info, listview) {
 				fieldname: "paid_from", label: __("Pay from"), fieldtype: "Select", reqd: 1,
 				options: accounts.join("\n"), default: info.default_cash || accounts[0],
 				description: __("Cash or bank account of {0}", [info.company]),
-				change() { d.set_df_property("reference_no", "reqd", kind(d.get_value("paid_from")) === "Bank" ? 1 : 0); },
+				change() {
+					const n = d.get_value("paid_from");
+					d.set_df_property("reference_no", "reqd", kind(n) === "Bank" ? 1 : 0);
+					d.set_df_property("paid_from", "description",
+						__("Available balance: {0}", ["<b>" + format_currency(bal(n), info.currency) + "</b>"]));
+				},
 			},
 			{ fieldname: "reference_no", label: __("Reference No"), fieldtype: "Data", description: __("Required for a bank account") },
 		],
 		primary_action_label: __("Send"),
 		primary_action(v) {
+			if (flt(v.amount) > bal(v.paid_from)) {
+				frappe.msgprint({
+					title: __("Not enough money"), indicator: "red",
+					message: __("Not enough money in {0}: balance {1}, paying {2}.", [v.paid_from.bold(),
+						format_currency(bal(v.paid_from), info.currency), format_currency(v.amount, info.currency)]),
+				});
+				return;
+			}
 			frappe.call({
 				method: _stx + "send", type: "POST", args: v, freeze: true,
 				callback(r) { if (r.message) { d.hide(); _stx_done(r, listview); } },

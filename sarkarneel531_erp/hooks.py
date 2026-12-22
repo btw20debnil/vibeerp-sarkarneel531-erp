@@ -411,3 +411,12 @@ after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store
 after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.whole_qty.setup")
 after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.whole_qty.setup")
 app_include_js = _vp_add(app_include_js, _vp_tag("/assets/sarkarneel531_erp/js/vibe_whole_qty.js"))
+
+# --- money cannot go negative: cash / bank accounts get ERPNext's "Balance must be Debit", paying more than is there is
+#     refused with a clear message (no_negative_cash.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.no_negative_cash.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.no_negative_cash.setup")
+for _dt, _ev, _fn in (("Payment Entry", "before_submit", "payment_entry"), ("Journal Entry", "before_submit", "journal_entry"),
+                      ("Account", "before_insert", "account"), ("Account", "validate", "account")):
+    doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev),
+                                                  f"sarkarneel531_erp.vibe_parts.no_negative_cash.{_fn}")

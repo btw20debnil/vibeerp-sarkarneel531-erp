@@ -117,9 +117,13 @@ def info():
     company = user_company()
     if not company or not store_name(company):
         return {"mode": None}
+    from sarkarneel531_erp.vibe_parts.no_negative_cash import balance
     accounts = _cash_bank_accounts(company)
+    for a in accounts:
+        a.balance = balance(a.name)
     first = lambda kind: next((a.name for a in accounts if a.account_type == kind), None)  # noqa: E731
     return {"mode": "both", "company": company, "store": store_name(company),
+            "currency": frappe.get_cached_value("Company", company, "default_currency"),
             "stores": [{"company": c.name, "store": c.custom_store_name} for c in _stores() if c.name != company],
             "accounts": accounts,
             "default_cash": frappe.db.get_value("Company", company, "default_cash_account") or first("Cash"),
@@ -188,6 +192,8 @@ def send(amount, paid_from, to_company=None, posting_date=None, reference_no=Non
     if amount <= 0:
         frappe.throw(_("Enter an amount."))
     kind = _check_account(paid_from, company)
+    from sarkarneel531_erp.vibe_parts.no_negative_cash import check
+    check(paid_from, amount, company)  # money cannot go negative
     reference_no = (reference_no or "").strip()
     if kind == "Bank" and not reference_no:
         frappe.throw(_("Enter the Reference No for a bank payment."), title=_("Reference missing"))
