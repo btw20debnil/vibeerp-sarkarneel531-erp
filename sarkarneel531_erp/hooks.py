@@ -420,3 +420,13 @@ for _dt, _ev, _fn in (("Payment Entry", "before_submit", "payment_entry"), ("Jou
                       ("Account", "before_insert", "account"), ("Account", "validate", "account")):
     doc_events.setdefault(_dt, {})[_ev] = _vp_add(doc_events.get(_dt, {}).get(_ev),
                                                   f"sarkarneel531_erp.vibe_parts.no_negative_cash.{_fn}")
+
+# --- Sales Invoice list: "Excel" > Import / Export in the Tally sales register layout (sales_xls.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.sales_xls.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.sales_xls.setup")
+doctype_list_js["Sales Invoice"] = _vp_add(doctype_list_js.get("Sales Invoice"), "public/js/vibe_sales_xls.js")
+
+# --- Purchase Invoice list: Excel > Import / Export in the Tally Purchase Register layout (purchase_xls.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.purchase_xls.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.purchase_xls.setup")
+doctype_list_js["Purchase Invoice"] = _vp_add(doctype_list_js.get("Purchase Invoice"), "public/js/vibe_purchase_xls.js")
