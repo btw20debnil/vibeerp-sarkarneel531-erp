@@ -162,7 +162,9 @@ def send_entries(doc):
     # RG Panel's entry names the invoice it settles (the original invoice for a credit note): ERPNext keeps the open
     # amount of that invoice right. RG Spare's entry cannot name another company's invoice; its reversal is set against
     # RG Spare's own transfer entry instead.
-    named = doc.return_against if doc.get("is_return") else doc.name
+    # a credit note that keeps its own open amount (update_outstanding_for_self, ERPNext v16's default) is closed itself;
+    # an older-style one reduces the original invoice
+    named = doc.return_against if doc.get("is_return") and not doc.get("update_outstanding_for_self") else doc.name
     branch_party = dict(party, reference_type="Sales Invoice", reference_name=named)
     head_party = dict(party)
     if original_head_entry:

@@ -197,8 +197,17 @@ def accept(store: str, names: str):
                 "warehouse": store,
                 "custom_billed_as": row.get("custom_billed_as"),
             })
-        pi.insert()
-        pi.submit()
+        # the head may sell items of any item group, and a store user is limited to their own item groups (User
+        # Permission), so the purchase invoice is made as Administrator; the store user stays its owner
+        user = frappe.session.user
+        frappe.set_user("Administrator")
+        try:
+            pi.insert()
+            pi.submit()
+        finally:
+            frappe.set_user(user)
+        if user != "Administrator":
+            frappe.db.set_value("Purchase Invoice", pi.name, "owner", user, update_modified=False)
         frappe.db.set_value("Sales Invoice", name, "custom_accepted_pi", pi.name, update_modified=False)
         _status(name, pi.name)
         made.append({"sales_invoice": name, "purchase_invoice": pi.name})

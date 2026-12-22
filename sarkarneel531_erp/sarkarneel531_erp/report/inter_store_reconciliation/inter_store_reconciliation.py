@@ -40,6 +40,11 @@ def execute(filters=None):
     head = head_company()
     if not head:
         return _columns(), []
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    mine = user_company()
+    if mine and mine != head and not {"Accounts Manager", "System Manager"} & set(frappe.get_roles()):
+        frappe.throw(_("Only {0} can see the inter-store reconciliation.").format(head), frappe.PermissionError)
     gl, je = frappe.qb.DocType("GL Entry"), frappe.qb.DocType("Journal Entry")
     data = []
     for branch in branch_companies():
