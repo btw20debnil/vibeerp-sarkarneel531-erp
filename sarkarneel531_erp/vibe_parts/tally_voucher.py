@@ -17,16 +17,21 @@ from frappe.utils import flt, getdate, nowdate
 VOUCHER = "custom_voucher_no"
 VTYPE = "custom_voucher_type"
 SERIES = {"Payment": "PV-.#####", "Receive": "RV-.#####"}
+# a Payment Entry made outside the voucher screen (its form, an invoice's Create > Payment, Store Transaction...) gets its
+# number the same way: Pay = PV, Receive = RV, an Internal Transfer by which side the cash / bank is on (money out of
+# cash / bank = PV, into it = RV, cash <-> bank or neither = CV, a contra)
+NUMBERED = dict(SERIES, Contra="CV-.#####")
+PREFIX = {"PV-": "Payment", "RV-": "Receive", "CV-": "Contra"}
 
 
 def setup():
     create_custom_fields({"Payment Entry": [
         {"fieldname": VOUCHER, "label": "Voucher No", "fieldtype": "Data", "insert_after": "naming_series",
          "read_only": 1, "in_list_view": 1, "in_standard_filter": 1, "search_index": 1, "no_copy": 1,
-         "description": "The Payment (F5) or Receive (F6) voucher this entry belongs to"},
-        {"fieldname": VTYPE, "label": "Voucher Type", "fieldtype": "Select", "options": "\nPayment\nReceive",
+         "description": "The voucher number: PV- for a payment, RV- for a receipt, CV- for cash / bank to cash / bank"},
+        {"fieldname": VTYPE, "label": "Voucher Type", "fieldtype": "Select", "options": "\nPayment\nReceive\nContra",
          "insert_after": VOUCHER, "read_only": 1, "in_list_view": 1, "in_standard_filter": 1, "no_copy": 1,
-         "description": "Payment (money out) or Receive (money in)"},
+         "description": "Payment (money out), Receive (money in) or Contra (cash / bank to cash / bank)"},
     ]}, update=True)
     # the Paid Amount shows as a list column too
     from frappe.custom.doctype.property_setter.property_setter import make_property_setter
@@ -40,19 +45,51 @@ def setup():
     lvs.fields = frappe.as_json(fields)
     lvs.flags.ignore_permissions = True
     lvs.save() if not lvs.is_new() else lvs.insert(set_name="Payment Entry")
+    # number the entries made before every entry got one, oldest first (runs once: only the empty ones)
+    for row in frappe.get_all("Payment Entry", filters=[[VOUCHER, "is", "not set"]],
+                              fields=["name", "payment_type", "paid_from", "paid_to", "amended_from"],
+                              order_by="posting_date asc, creation asc"):
+        no = _number(frappe._dict(row))
+        frappe.db.set_value("Payment Entry", row.name, {VOUCHER: no, VTYPE: PREFIX[no[:3]]}, update_modified=False)
     # fill the Voucher Type on entries made before it existed
     frappe.db.sql(f"""update `tabPayment Entry` set {VTYPE} = case
             when {VOUCHER} like 'PV-%%' then 'Payment' when {VOUCHER} like 'RV-%%' then 'Receive'
+            when {VOUCHER} like 'CV-%%' then 'Contra'
             when payment_type = 'Pay' then 'Payment' when payment_type = 'Receive' then 'Receive' end
         where ifnull({VTYPE}, '') = ''""")
 
 
+def _kind(doc):
+    """Payment, Receive or Contra, from the entry's payment type (and for an Internal Transfer, its two accounts)."""
+    if doc.get("payment_type") in ("Pay", "Receive"):
+        return "Payment" if doc.payment_type == "Pay" else "Receive"
+    cash = lambda acc: bool(acc) and frappe.get_cached_value("Account", acc, "account_type") in ("Cash", "Bank")
+    out_, in_ = cash(doc.get("paid_from")), cash(doc.get("paid_to"))
+    return "Payment" if out_ and not in_ else "Receive" if in_ and not out_ else "Contra"
+
+
+def _number(doc):
+    """The voucher number for an entry that has none: an amendment keeps the cancelled entry's number (if it is still
+    the same kind), anything else takes the next number of its series."""
+    kind = _kind(doc)
+    if doc.get("amended_from"):
+        old = frappe.db.get_value("Payment Entry", doc.amended_from, VOUCHER) or ""
+        if PREFIX.get(old[:3]) == kind:
+            return old
+    return make_autoname(NUMBERED[kind])
+
+
+def set_number(doc, method=None):
+    """Payment Entry before_insert (and before_validate, for an older draft that has none): every entry gets a voucher
+    number, however it was made. A number already there (the voucher screen's shared one) is never changed."""
+    if not doc.get(VOUCHER):
+        doc.set(VOUCHER, _number(doc))
+
+
 def set_type(doc, method=None):
-    """Payment Entry before_validate: Voucher Type from the voucher number, else from Pay / Receive. An Internal
-    Transfer made outside a voucher has none."""
+    """Payment Entry before_validate: Voucher Type from the voucher number, else from Pay / Receive."""
     no = doc.get(VOUCHER) or ""
-    doc.set(VTYPE, "Payment" if no.startswith("PV-") else "Receive" if no.startswith("RV-")
-            else {"Pay": "Payment", "Receive": "Receive"}.get(doc.payment_type) or "")
+    doc.set(VTYPE, PREFIX.get(no[:3]) or {"Pay": "Payment", "Receive": "Receive"}.get(doc.payment_type) or "")
 
 
 @frappe.whitelist(methods=["POST"])

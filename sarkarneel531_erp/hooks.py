@@ -386,8 +386,12 @@ after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.tally_vouch
 after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.tally_voucher.setup")
 doc_events.setdefault("Payment Entry", {})["before_validate"] = _vp_add(
     doc_events.get("Payment Entry", {}).get("before_validate"),
+    "sarkarneel531_erp.vibe_parts.tally_voucher.set_number",
     "sarkarneel531_erp.vibe_parts.tally_voucher.set_type",
 )
+# every Payment Entry gets a voucher number when it is made, however it is made (PV / RV / CV)
+doc_events["Payment Entry"]["before_insert"] = _vp_add(doc_events["Payment Entry"].get("before_insert"),
+                                                       "sarkarneel531_erp.vibe_parts.tally_voucher.set_number")
 doctype_list_js["Payment Entry"] = _vp_add(doctype_list_js.get("Payment Entry"), "public/js/vibe_payment_entry_list.js")
 
 # --- Store Transaction: a store sends money to the head, the head receives it (store_transaction.py) ---
