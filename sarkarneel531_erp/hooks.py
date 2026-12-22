@@ -400,3 +400,4 @@ doc_events.setdefault("Payment Entry", {})["before_validate"] = _vp_add(
     doc_events.get("Payment Entry", {}).get("before_validate"),
     "sarkarneel531_erp.vibe_parts.tally_voucher.set_type",
 )
+doctype_list_js["Payment Entry"] = _vp_add(doctype_list_js.get("Payment Entry"), "public/js/vibe_payment_entry_list.js")

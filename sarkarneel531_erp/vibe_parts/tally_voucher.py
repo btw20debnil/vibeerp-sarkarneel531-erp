@@ -31,6 +31,15 @@ def setup():
     # the Paid Amount shows as a list column too
     from frappe.custom.doctype.property_setter.property_setter import make_property_setter
     make_property_setter("Payment Entry", "paid_amount", "in_list_view", 1, "Check", validate_fields_for_doctype=False)
+    # list columns: Paid Amount beside the Voucher No
+    fields = [{"fieldname": f} for f in ("status_field", VOUCHER, "paid_amount", VTYPE, "payment_type", "posting_date",
+                                         "paid_from", "paid_to")]
+    lvs = frappe.get_doc("List View Settings", "Payment Entry") if frappe.db.exists("List View Settings", "Payment Entry") \
+        else frappe.new_doc("List View Settings")
+    lvs.name = "Payment Entry"
+    lvs.fields = frappe.as_json(fields)
+    lvs.flags.ignore_permissions = True
+    lvs.save() if not lvs.is_new() else lvs.insert(set_name="Payment Entry")
     # fill the Voucher Type on entries made before it existed
     frappe.db.sql(f"""update `tabPayment Entry` set {VTYPE} = case
             when {VOUCHER} like 'PV-%%' then 'Payment' when {VOUCHER} like 'RV-%%' then 'Receive'
