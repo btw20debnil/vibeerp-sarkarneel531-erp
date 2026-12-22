@@ -43,7 +43,9 @@ def setup():
         make_property_setter(DT, field, "columns", str(width), "Int", validate_fields_for_doctype=False)
     # a line is complete with its ledger: the account behind it is filled in, so it is not asked for on the screen
     make_property_setter(DT, "account", "reqd", "0", "Check", validate_fields_for_doctype=False)
+    _hide_bank_link()
     frappe.clear_cache(doctype=DT)
+    frappe.clear_cache(doctype="Journal Entry")
 
 
 @frappe.whitelist(methods=["GET", "POST"])
@@ -197,3 +199,15 @@ def cash_accounts(company: str):
     """The cash and bank accounts of the company, for the Account box of a Payment / Receive."""
     return frappe.get_list("Account", filters={"company": company, "is_group": 0, "disabled": 0,
                                                "account_type": ["in", ["Cash", "Bank"]]}, pluck="name", order_by="name")
+
+
+def _hide_bank_link():
+    """The "Bank Transaction" box at the top of a saved journal entry is ERPNext's link to bank statement matching,
+    which is not used here: hidden (as Customize Form would, so it stays hidden after updates)."""
+    for row in frappe.get_all("DocType Link", filters={"parent": "Journal Entry", "parenttype": "DocType",
+                                                         "parent_doctype": "Bank Transaction"}, pluck="name"):
+        filters = {"doc_type": "Journal Entry", "doctype_or_field": "DocType Link", "row_name": row, "property": "hidden"}
+        if frappe.db.exists("Property Setter", filters):
+            continue
+        frappe.get_doc({"doctype": "Property Setter", **filters, "value": "1", "property_type": "Check"}).insert(
+            ignore_permissions=True)
