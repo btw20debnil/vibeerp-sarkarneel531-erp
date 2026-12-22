@@ -51,6 +51,36 @@ def search(txt: str = "", company: str | None = None, everything: int = 0):
         out += [{"value": a.name, "label": a.account_name, "description": "Account" + (f" · {a.root_type}" if a.root_type else ""),
                  "kind": "Account"}
                 for a in frappe.get_list("Account", filters=filters, fields=["name", "account_name", "root_type"], limit=cap if cap is not None else 20)]
+    if cap == 0:
+        # the whole list in A-Z order, as Tally's List of Ledger Accounts
+        out.sort(key=lambda r: (r["label"] or "").lower())
+    return out
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def balances(keys, company: str):
+    """Balance of each ledger in the company now (debit positive). keys: ["Customer::name", "Supplier::name",
+    "Account::name"]. Only ledgers the login may see; others are left out."""
+    keys = frappe.parse_json(keys) if isinstance(keys, str) else (keys or [])
+    gle = frappe.qb.DocType("GL Entry")
+    from frappe.query_builder.functions import Sum
+
+    out = {}
+    for key in keys[:100]:
+        kind, _, name = str(key).partition("::")
+        if not name or kind not in KINDS:
+            continue
+        q = (frappe.qb.from_(gle).select(Sum(gle.debit) - Sum(gle.credit))
+             .where((gle.company == company) & (gle.is_cancelled == 0)))
+        if kind == "Account":
+            if frappe.db.get_value("Account", name, "company") != company or not frappe.has_permission("Account", "read", doc=name):
+                continue
+            q = q.where(gle.account == name)
+        else:
+            if not frappe.db.exists(kind, name) or not frappe.has_permission(kind, "read", doc=name):
+                continue
+            q = q.where((gle.party_type == kind) & (gle.party == name))
+        out[key] = frappe.utils.flt((q.run() or [[0]])[0][0])
     return out
 
 
@@ -84,6 +114,14 @@ def fill(doc, method=None):
     if store_cc and not frappe.db.exists("Cost Center", store_cc):
         store_cc = None
     main_cc = frappe.get_cached_value("Company", doc.company, "cost_center") if doc.company else None
+    # the line Enter adds after the last one stays empty: it is dropped (unless every line is empty)
+    rows = doc.get("accounts") or []
+    empty = [r for r in rows if not (r.get(LEDGER) or r.get("account") or r.get("party")) and not r.debit_in_account_currency
+             and not r.credit_in_account_currency]
+    if empty and len(empty) < len(rows):
+        doc.set("accounts", [r for r in rows if r not in empty])
+        for i, r in enumerate(doc.accounts, 1):
+            r.idx = i
     for row in doc.get("accounts") or []:
         if row.get(LEDGER):
             party_type, party, account = _resolve(row.get(LEDGER), row.get(KIND), doc.company)

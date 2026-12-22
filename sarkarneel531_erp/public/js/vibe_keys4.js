@@ -103,7 +103,9 @@
 		let i = list.findIndex((el) => el.getAttribute("data-fieldname") === fieldname);
 		if (i < 0) return null;
 		i += dir;
-		while (list[i] && SKIPPED.includes(list[i].getAttribute("data-fieldname"))) i += dir;
+		// a form can pass over more boxes on a line (Journal Entry: the amount column of the other side)
+		const extra = (el) => window.vibe_skip_box && window.vibe_skip_box(row, el.getAttribute("data-fieldname"));
+		while (list[i] && (SKIPPED.includes(list[i].getAttribute("data-fieldname")) || extra(list[i]))) i += dir;
 		return list[i] || null;
 	};
 
@@ -275,6 +277,8 @@
 		if (to) return go(to);
 		leaveBox();
 		const next = lineAt(grid, row, 1);
+		// a form can end the entry at its last line instead of adding one (Journal Entry: balanced, "Accept?")
+		if (!next && window.vibe_line_end && window.vibe_line_end(grid, row)) return;
 		if (next) {
 			next.activate && next.activate();
 			return focusLine(grid, next.doc.name);
