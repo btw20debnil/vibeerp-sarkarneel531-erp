@@ -9,7 +9,7 @@
 (() => {
 	if (window.vibe_keys) return;
 	window.vibe_keys = true;
-	const DOCTYPES = ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note", "Stock Entry", "Material Request", "Supplier Quotation", "Stock Reconciliation"];
+	const DOCTYPES = ["Sales Invoice", "POS Invoice", "Purchase Order", "Purchase Receipt", "Purchase Invoice", "Sales Order", "Quotation", "Delivery Note", "Stock Entry", "Material Request", "Supplier Quotation", "Stock Reconciliation", "Journal Entry"];
 	const BOXES = "input[data-fieldname], select[data-fieldname]";
 	const SKIPPED = ["custom_billed_as"]; // boxes the Enter and Backspace keys pass over
 	const typeable = (t) => t && t.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file", "range", "hidden"].includes(t.type);

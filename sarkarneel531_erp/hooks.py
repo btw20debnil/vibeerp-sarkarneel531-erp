@@ -384,3 +384,10 @@ doc_events.setdefault("User", {})["validate"] = _vp_add(doc_events.get("User", {
 # --- Notes and Description on a customer, shown under the customer on invoices and orders (customer_notes.py) ---
 after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.customer_notes.setup")
 after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.customer_notes.setup")
+
+# --- Journal Entry like Tally: one Ledger box per line (journal_ledger.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.journal_ledger.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.journal_ledger.setup")
+doc_events.setdefault("Journal Entry", {})["before_validate"] = _vp_add(doc_events.get("Journal Entry", {}).get("before_validate"),
+                                                                       "sarkarneel531_erp.vibe_parts.journal_ledger.fill")
+doctype_js["Journal Entry"] = _vp_add(doctype_js.get("Journal Entry"), "public/js/vibe_journal_ledger.js")

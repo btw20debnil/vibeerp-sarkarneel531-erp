@@ -122,7 +122,7 @@ JE_ACCOUNT_HIDE = [
     "reference_type", "reference_name", "reference_due_date", "reference_detail_no", "advance_voucher_type",
     "advance_voucher_no", "is_tax_withholding_account", "is_advance", "user_remark", "against_account",
 ]
-JE_ACCOUNT_LIST = ["account", "debit_in_account_currency", "credit_in_account_currency", "cost_center", "party_type", "party"]
+JE_ACCOUNT_LIST = ["custom_ledger", "debit_in_account_currency", "credit_in_account_currency"]  # journal_ledger.py: one Ledger box
 SI_ITEM_LIST = ["item_code", "custom_billed_as", "custom_line_description", "qty", "rate", "uom", "amount"]
 
 
