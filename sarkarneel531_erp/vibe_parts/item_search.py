@@ -119,3 +119,22 @@ def item_query(doctype, txt, searchfield, start, page_len, filters, as_dict=Fals
     order = {n: i for i, n in enumerate(extra)}
     more = sorted(more, key=lambda r: order.get(_key(r), 999))
     return _name_only((rows + list(more))[: max(page_len, len(rows))], as_dict)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def type_index():
+    """What the item box may accept, Tally style (public/js/vibe_item_type_guard.js): every item name, code and other name
+    the login can see, without spaces and symbols, joined by "~" so a typed text never matches across two names.
+    Read-only; only the login's own store's items (and those shared with it)."""
+    if not (frappe.has_permission("Item", "read") or frappe.has_permission("Item", "select")):
+        return {"index": "", "count": 0}
+    blocked = set(blocked_groups())
+    parts = []
+    rows = frappe.get_list("Item", filters={"disabled": 0}, fields=["name", "item_name", "item_group", "custom_aliases"],
+                           limit_page_length=0)
+    for r in rows:
+        if r.item_group in blocked:
+            continue
+        names = {r.name, r.item_name, *re.split(r"[\n;]+", r.custom_aliases or "")}
+        parts += [n for n in (_norm(x) for x in names if x) if n]
+    return {"index": "~" + "~".join(parts) + "~", "count": len(rows)}
