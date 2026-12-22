@@ -4,11 +4,14 @@ On the Payment Entry list a store user presses "Store Transaction":
 - a branch store (RG Shop-1, RG Panel) picks the cash / bank account the money leaves, an amount and a date. This makes and
   submits a Pay entry to the head store as a Supplier ("RG Spare"): Dr Creditors (RG Spare), Cr the store's cash / bank. The
   usual FIFO (payment_fifo.py) settles this store's oldest purchase invoices from the head. The entry waits as "Pending".
-- the head store sees every Pending payment sent to it (date, store, amount, cash or bank, reference), picks one, says which
-  of its own cash / bank accounts received it, and makes and submits a Receive entry from the store as a Customer
-  ("RG Shop-1"): Dr head cash / bank, Cr Debtors (RG Shop-1). FIFO settles the head's oldest sales invoices to that store.
+  At the same time a DRAFT Receive entry is made in the head store's books from the store as a Customer ("RG Shop-1", the
+  amount sent, into the head's cash or its bank when the money went by bank), so the head store sees in its Payment Entry
+  list which store sent how much.
+- the head store submits that draft (from its form, or Store Transaction > Receive, where it may change the amount and the
+  account that got the money): Dr head cash / bank, Cr Debtors (RG Shop-1). FIFO settles the head's oldest sales invoices.
 The two entries point at each other (custom_store_txn_link) and the sender's entry turns "Received". The head cannot be
-cancelled under: the sender's entry cannot be cancelled once received, and cancelling the receipt makes it Pending again.
+cancelled under: the sender's entry cannot be cancelled once received (cancelling it before removes the draft), and
+cancelling the receipt makes it Pending again with a new draft.
 No store name is written here: names come from the company's Store name (company_stores.py)."""
 
 import frappe
@@ -61,13 +64,14 @@ def _cost_centre(company):
     return cc if cc and frappe.db.exists("Cost Center", cc) else None
 
 
-def _make(values, user):
+def _make(values, user, submit=True):
     pe = frappe.new_doc("Payment Entry")
     pe.update(values)
     pe.flags.ignore_permissions = True
     pe.insert()
-    pe.submit()
-    if user != "Administrator":
+    if submit:
+        pe.submit()
+    if user and user != "Administrator":
         frappe.db.set_value("Payment Entry", pe.name, "owner", user, update_modified=False)
     return pe
 
@@ -95,19 +99,58 @@ def _caller_company():
     return company, head
 
 
+def _make_draft(src_name):
+    """The head store's draft receipt for a store payment (run as Administrator). Returns its name, or None."""
+    head = head_company()
+    src = frappe.db.get_value("Payment Entry", src_name, ["name", "company", "paid_amount", "paid_from", "reference_no",
+                                                          "posting_date"], as_dict=True)
+    customer = store_name(src.company) if src else None
+    receivable = frappe.get_cached_value("Company", head, "default_receivable_account") if head else None
+    if not src or not customer or not receivable:
+        return None
+    if not frappe.db.exists("Customer", customer):
+        doc = {"doctype": "Customer", "customer_name": customer, "customer_group": frappe.db.get_single_value(
+            "Selling Settings", "customer_group") or frappe.db.get_value("Customer Group", {"is_group": 0}, "name"),
+            "territory": frappe.db.get_single_value("Selling Settings", "territory") or "All Territories"}
+        if frappe.get_meta("Customer").has_field("custom_customer_store"):
+            doc["custom_customer_store"] = store_name(head)
+        frappe.get_doc(doc).insert(ignore_permissions=True)
+    by_bank = frappe.db.get_value("Account", src.paid_from, "account_type") == "Bank"
+    accounts = _cash_bank_accounts(head)
+    first = lambda kind: next((a.name for a in accounts if a.account_type == kind), None)  # noqa: E731
+    paid_to = (frappe.db.get_value("Company", head, "default_bank_account") or first("Bank")) if by_bank else None
+    paid_to = paid_to or frappe.db.get_value("Company", head, "default_cash_account") or first("Cash")
+    if not paid_to:
+        return None
+    values = {"company": head, "payment_type": "Receive", "party_type": "Customer", "party": customer,
+              "party_account": receivable, "paid_from": receivable, "paid_to": paid_to, "posting_date": src.posting_date,
+              "paid_amount": flt(src.paid_amount), "received_amount": flt(src.paid_amount), "source_exchange_rate": 1,
+              "target_exchange_rate": 1, "reference_no": src.reference_no or src.name, "reference_date": src.posting_date,
+              STATUS: "Pending", LINK: src.name,
+              "remarks": _("Sent by {0} ({1}): {2} by {3}").format(customer, src.name, flt(src.paid_amount),
+                                                                   _("bank") if by_bank else _("cash"))}
+    cc = _cost_centre(head)
+    if cc:
+        values["cost_center"] = cc
+    draft = _make(values, None, submit=False)
+    frappe.db.set_value("Payment Entry", src.name, LINK, draft.name, update_modified=False)
+    return draft.name
+
+
 @frappe.whitelist()
 def pending():
-    """Pending payments sent to the head store. Only the head store's login may see them."""
+    """The head store's draft receipts waiting for store payments. Only the head store's login may see them."""
     company, head = _caller_company()
     if company != head:
         frappe.throw(_("Only {0} can receive store payments.").format(store_name(head)), frappe.PermissionError)
-    rows = frappe.get_all("Payment Entry", filters={STATUS: "Pending", "docstatus": 1, "party_type": "Supplier",
-                                                    "party": store_name(head), "company": ["!=", head]},
-                          fields=["name", "company", "posting_date", "paid_amount", "paid_from", "reference_no"],
+    rows = frappe.get_all("Payment Entry", filters={STATUS: "Pending", "docstatus": 0, "company": head,
+                                                    "party_type": "Customer", LINK: ["is", "set"]},
+                          fields=["name", "party", "posting_date", "paid_amount", "paid_to", "reference_no", LINK],
                           order_by="posting_date, creation")
     for r in rows:
-        r.store = store_name(r.company) or r.company
-        r.via = frappe.db.get_value("Account", r.paid_from, "account_type")
+        r.store = r.party
+        src_from = frappe.db.get_value("Payment Entry", r.get(LINK), "paid_from")
+        r.via = frappe.db.get_value("Account", src_from, "account_type") if src_from else None
     return rows
 
 
@@ -145,15 +188,17 @@ def send(amount, paid_from, posting_date=None, reference_no=None):
                   "remarks": _("Sent to {0}").format(supplier)}
         if cc:
             values["cost_center"] = cc
-        return _make(values, user)
+        pe = _make(values, user)
+        draft = _make_draft(pe.name)
+        return pe, draft
 
-    pe = _as_admin(go)
-    return {"name": pe.name, "amount": amount}
+    pe, draft = _as_admin(go)
+    return {"name": pe.name, "amount": amount, "draft": draft}
 
 
 @frappe.whitelist(methods=["POST"])
 def receive(payment_entry, paid_to, amount=None):
-    """The head store receives a Pending store payment into one of its own cash / bank accounts."""
+    """The head store submits a draft receipt, with the account that got the money and the amount (may be changed)."""
     company, head = _caller_company()
     if company != head:
         frappe.throw(_("Only {0} can receive store payments.").format(store_name(head)), frappe.PermissionError)
@@ -161,43 +206,31 @@ def receive(payment_entry, paid_to, amount=None):
     user = frappe.session.user
 
     def go():
-        src = frappe.db.get_value("Payment Entry", payment_entry, ["name", "company", "docstatus", "party_type", "party",
-                                                                  "paid_amount", "reference_no", "posting_date", STATUS, LINK],
-                                  as_dict=True, for_update=True)
-        if not src or src.docstatus != 1 or src.party_type != "Supplier" or src.party != store_name(head) or src.company == head \
-                or src.get(STATUS) != "Pending":
+        pe = frappe.get_doc("Payment Entry", payment_entry, for_update=True)
+        if pe.docstatus != 0 or pe.company != head or pe.get(STATUS) != "Pending" or not pe.get(LINK):
             frappe.throw(_("{0} is not waiting to be received.").format(payment_entry))
-        amt = flt(amount) or flt(src.paid_amount)
+        amt = flt(amount) or flt(pe.paid_amount)
         if amt <= 0:
             frappe.throw(_("Enter an amount."))
-        customer = store_name(src.company)
-        if not customer:
-            frappe.throw(_("{0} has no Store name.").format(src.company))
-        if not frappe.db.exists("Customer", customer):
-            doc = {"doctype": "Customer", "customer_name": customer, "customer_group": frappe.db.get_single_value(
-                "Selling Settings", "customer_group") or frappe.db.get_value("Customer Group", {"is_group": 0}, "name"),
-                "territory": frappe.db.get_single_value("Selling Settings", "territory") or "All Territories"}
-            if frappe.get_meta("Customer").has_field("custom_customer_store"):
-                doc["custom_customer_store"] = store_name(head)
-            frappe.get_doc(doc).insert()
-        receivable = frappe.get_cached_value("Company", head, "default_receivable_account")
-        if not receivable:
-            frappe.throw(_("{0} has no default receivable account.").format(head))
-        date = getdate(nowdate())
-        values = {"company": head, "payment_type": "Receive", "party_type": "Customer", "party": customer,
-                  "party_account": receivable, "paid_from": receivable, "paid_to": paid_to, "posting_date": date,
-                  "paid_amount": amt, "received_amount": amt, "source_exchange_rate": 1, "target_exchange_rate": 1,
-                  "reference_no": src.reference_no or src.name, "reference_date": src.posting_date, STATUS: "Received",
-                  LINK: src.name, "remarks": _("Received from {0} ({1})").format(customer, src.name)}
-        cc = _cost_centre(head)
-        if cc:
-            values["cost_center"] = cc
-        pe = _make(values, user)
-        frappe.db.set_value("Payment Entry", src.name, {STATUS: "Received", LINK: pe.name}, update_modified=False)
+        pe.paid_to = paid_to
+        pe.paid_amount = pe.received_amount = amt
+        pe.posting_date = getdate(nowdate())
+        pe.flags.ignore_permissions = True
+        pe.save()
+        pe.submit()
+        frappe.db.set_value("Payment Entry", pe.name, "owner", user, update_modified=False)
         return pe
 
     pe = _as_admin(go)
     return {"name": pe.name, "amount": pe.paid_amount}
+
+
+def on_submit(doc, method=None):
+    """The head store's draft receipt is submitted (from Store Transaction or its own form): mark both Received."""
+    link = doc.get(LINK)
+    if doc.get("party_type") == "Customer" and doc.get(STATUS) == "Pending" and link:
+        doc.db_set(STATUS, "Received", update_modified=False)
+        frappe.db.set_value("Payment Entry", link, {STATUS: "Received", LINK: doc.name}, update_modified=False)
 
 
 def before_cancel(doc, method=None):
@@ -208,7 +241,14 @@ def before_cancel(doc, method=None):
 
 
 def on_cancel(doc, method=None):
-    """Cancelling the head's receipt puts the store's payment back to Pending."""
+    """Store's entry cancelled before it was received: remove the head's draft. The head's receipt cancelled: the store's
+    payment is Pending again, with a new draft."""
     link = doc.get(LINK)
-    if doc.get("party_type") == "Customer" and doc.get(STATUS) == "Received" and link and frappe.db.exists("Payment Entry", link):
+    if not link or not frappe.db.exists("Payment Entry", link):
+        return
+    if doc.get("party_type") == "Supplier":
+        if frappe.db.get_value("Payment Entry", link, "docstatus") == 0:
+            frappe.delete_doc("Payment Entry", link, force=1, ignore_permissions=True)
+    elif doc.get("party_type") == "Customer" and doc.get(STATUS) == "Received":
         frappe.db.set_value("Payment Entry", link, {STATUS: "Pending", LINK: ""}, update_modified=False)
+        _as_admin(lambda: _make_draft(link))

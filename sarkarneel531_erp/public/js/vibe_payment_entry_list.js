@@ -5,7 +5,8 @@ frappe.listview_settings["Payment Entry"].hide_name_column = true;
 // Store Transaction: a store sends money to the head store; the head store receives it (store_transaction.py).
 const _stx = "sarkarneel531_erp.vibe_parts.store_transaction.";
 const _stx_done = (r, listview) => {
-	frappe.show_alert({ message: __("Done: {0}", [r.message.name]), indicator: "green" });
+	const m = r.message;
+	frappe.show_alert({ message: m.draft ? __("Sent ({0}). {1} will see it as a draft to receive.", [m.name, m.head || "RG Spare"]) : __("Received: {0}", [m.name]), indicator: "green" });
 	listview.refresh();
 };
 
@@ -41,7 +42,7 @@ function store_transaction_receive(info, listview) {
 	const accounts = info.accounts.map((a) => a.name);
 	const kind = (n) => (info.accounts.find((a) => a.name === n) || {}).account_type;
 	let rows = info.pending || [];
-	const label = (r) => `${r.name} | ${frappe.datetime.str_to_user(r.posting_date)} | ${r.store} | ${format_currency(r.paid_amount)} | ${r.via || ""}${r.reference_no ? " | " + r.reference_no : ""}`;
+	const label = (r) => `${r.store} sent ${format_currency(r.paid_amount)} by ${(r.via || "cash").toLowerCase()} on ${frappe.datetime.str_to_user(r.posting_date)}${r.reference_no ? " (" + r.reference_no + ")" : ""}`;
 	const d = new frappe.ui.Dialog({
 		title: __("Receive from stores"),
 		fields: [
@@ -53,8 +54,7 @@ function store_transaction_receive(info, listview) {
 					const r = rows.find((x) => x.name === d.get_value("payment_entry"));
 					if (!r) return;
 					d.set_value("amount", r.paid_amount);
-					const want = r.via === "Bank" ? info.default_bank : info.default_cash;
-					d.set_value("paid_to", want || accounts[0]);
+					d.set_value("paid_to", r.paid_to || accounts[0]);
 				},
 			},
 			{ fieldname: "amount", label: __("Amount"), fieldtype: "Currency", reqd: 1 },

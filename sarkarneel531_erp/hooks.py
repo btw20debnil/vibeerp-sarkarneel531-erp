@@ -393,6 +393,6 @@ doctype_list_js["Payment Entry"] = _vp_add(doctype_list_js.get("Payment Entry"),
 # --- Store Transaction: a store sends money to the head, the head receives it (store_transaction.py) ---
 after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.store_transaction.setup")
 after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.store_transaction.setup")
-for _ev, _fn in (("before_cancel", "before_cancel"), ("on_cancel", "on_cancel")):
+for _ev, _fn in (("before_cancel", "before_cancel"), ("on_cancel", "on_cancel"), ("on_submit", "on_submit")):
     doc_events.setdefault("Payment Entry", {})[_ev] = _vp_add(doc_events.get("Payment Entry", {}).get(_ev),
                                                               f"sarkarneel531_erp.vibe_parts.store_transaction.{_fn}")
