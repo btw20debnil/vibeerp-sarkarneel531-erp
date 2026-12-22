@@ -12,12 +12,12 @@ DT = "Journal Entry Account"
 LEDGER = "custom_ledger"
 KIND = "custom_ledger_type"
 KINDS = ("Customer", "Supplier", "Account")
-# Tally's Payment and Receipt vouchers: the cash / bank account at the top, then the lines it is paid to (Payment: the
-# lines are debited, the account credited) or received from (Receipt: the reverse). The account's line is made on save.
+# Tally's Payment and Receive vouchers: the cash / bank account at the top, then the lines it is paid to (Payment: the
+# lines are debited, the account credited) or received from (Receive: the reverse). The account's line is made on save.
 MODE = "custom_tally_mode"
 CASH = "custom_cash_account"
 CASH_LINE = "custom_cash_line"
-MODES = ("Journal", "Payment", "Receipt")
+MODES = ("Journal", "Payment", "Receive")
 
 
 def setup():
@@ -31,11 +31,12 @@ def setup():
     ], "Journal Entry": [
         {"fieldname": MODE, "label": "Voucher", "fieldtype": "Select", "options": "\n".join(MODES), "default": "Journal",
          "insert_after": "entry_type_and_date", "in_standard_filter": 1, "in_list_view": 1,
-         "description": "F5 Payment, F6 Receipt, F7 Journal"},
+         "description": "F5 Payment, F6 Receive"},
         {"fieldname": CASH, "label": "Account", "fieldtype": "Link", "options": "Account", "insert_after": MODE,
-         "depends_on": "eval:['Payment','Receipt'].includes(doc.custom_tally_mode)",
-         "mandatory_depends_on": "eval:['Payment','Receipt'].includes(doc.custom_tally_mode)"},
+         "depends_on": "eval:['Payment','Receive'].includes(doc.custom_tally_mode)",
+         "mandatory_depends_on": "eval:['Payment','Receive'].includes(doc.custom_tally_mode)"},
     ]}, update=True)
+    frappe.db.sql("update `tabJournal Entry` set custom_tally_mode='Receive' where custom_tally_mode='Receipt'")
     for field in ("account", "party_type", "party", "cost_center"):
         make_property_setter(DT, field, "in_list_view", "0", "Check", validate_fields_for_doctype=False)
     for field, width in (("debit_in_account_currency", 3), ("credit_in_account_currency", 3)):
@@ -161,10 +162,10 @@ def fill(doc, method=None):
 
 
 def _cash_line(doc, store_cc):
-    """Payment / Receipt: the account's own line, made again from the other lines on every save."""
+    """Payment / Receive: the account's own line, made again from the other lines on every save."""
     mode = doc.get(MODE) or "Journal"
     lines = [r for r in doc.get("accounts") or [] if not r.get(CASH_LINE)]
-    if mode not in ("Payment", "Receipt"):
+    if mode not in ("Payment", "Receive"):
         # turned into a Journal: the account's line stays, as an ordinary line
         for r in doc.get("accounts") or []:
             r.set(CASH_LINE, 0)
@@ -183,7 +184,7 @@ def _cash_line(doc, store_cc):
     doc.set("accounts", lines)
     doc.append("accounts", {
         "account": cash, LEDGER: cash, KIND: "Account", CASH_LINE: 1, "cost_center": store_cc or None,
-        "debit_in_account_currency": total if mode == "Receipt" else 0,
+        "debit_in_account_currency": total if mode == "Receive" else 0,
         "credit_in_account_currency": total if mode == "Payment" else 0,
     })
     for i, r in enumerate(doc.accounts, 1):
@@ -193,6 +194,6 @@ def _cash_line(doc, store_cc):
 
 @frappe.whitelist(methods=["GET", "POST"])
 def cash_accounts(company: str):
-    """The cash and bank accounts of the company, for the Account box of a Payment / Receipt."""
+    """The cash and bank accounts of the company, for the Account box of a Payment / Receive."""
     return frappe.get_list("Account", filters={"company": company, "is_group": 0, "disabled": 0,
                                                "account_type": ["in", ["Cash", "Bank"]]}, pluck="name", order_by="name")

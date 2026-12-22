@@ -7,9 +7,9 @@
 // - under the ledger: "Cur Bal", the ledger's balance with this entry's amounts in it, Dr or Cr, changing as you type.
 // - Enter goes from the ledger to the line's own amount only. When debit and credit match, Enter on the last line asks
 //   "Accept?": Yes saves (and submits, for logins that may submit) and opens the next blank entry.
-// Payment and Receipt (Tally's F5 / F6; F7 goes back to Journal): the Voucher box at the top picks the kind. A Payment or
-// Receipt has the cash / bank Account at the top with its Current balance, and lines of a ledger and one Amount each
-// (Payment: paid to them, Receipt: received from them), each with its Cur Bal. The account's own line is made on save
+// Payment and Receive (Tally's F5 / F6; F7 goes back to Journal): the Voucher box at the top picks the kind. A Payment or
+// Receive has the cash / bank Account at the top with its Current balance, and lines of a ledger and one Amount each
+// (Payment: paid to them, Receive: received from them), each with its Cur Bal. The account's own line is made on save
 // and not shown. Enter on an empty line accepts the voucher.
 (() => {
 	const DT = "Journal Entry Account";
@@ -20,7 +20,7 @@
 	const MODE = "custom_tally_mode";
 	const CASH = "custom_cash_account";
 	const modeOf = (frm) => (frm && frm.doc[MODE]) || "Journal";
-	const single = (frm) => modeOf(frm) !== "Journal"; // Payment or Receipt
+	const single = (frm) => modeOf(frm) !== "Journal"; // Payment or Receive
 
 	// ---- the ledger list -------------------------------------------------------------------------------------------
 	let ledgers = null, kinds = {}, labels = {}, forCompany = null;
@@ -75,9 +75,9 @@
 		return (frm.doc.accounts || []).filter((d) => !(single(frm) && d.custom_cash_line)).map((d) => {
 			const gr = grid && grid.grid_rows_by_docname[d.name];
 			let dr = gr ? liveAmount(gr, DR) : flt(d[DR]), cr = gr ? liveAmount(gr, CR) : flt(d[CR]);
-			// a Payment's lines are paid (debit), a Receipt's received (credit): the other column does not count
+			// a Payment's lines are paid (debit), a Receive's received (credit): the other column does not count
 			if (modeOf(frm) === "Payment") cr = 0;
-			if (modeOf(frm) === "Receipt") dr = 0;
+			if (modeOf(frm) === "Receive") dr = 0;
 			return { doc: d, gr, dr, cr };
 		});
 	};
@@ -147,7 +147,7 @@
 		paintCash(frm, list, draft);
 		fetchMissing(frm);
 	};
-	// Payment / Receipt: the Account's Current balance, with this voucher in it, under the Account box
+	// Payment / Receive: the Account's Current balance, with this voucher in it, under the Account box
 	const paintCash = (frm, list, draft) => {
 		const f = frm.fields_dict[CASH];
 		if (!f || !f.wrapper) return;
@@ -173,7 +173,7 @@
 		if (!grid) return;
 		const m = modeOf(frm);
 		const want = {
-			[DR]: m !== "Receipt" ? 1 : 0,
+			[DR]: m !== "Receive" ? 1 : 0,
 			[CR]: m !== "Payment" ? 1 : 0,
 		};
 		const label = { [DR]: m === "Journal" ? __("Debit") : __("Amount"), [CR]: m === "Journal" ? __("Credit") : __("Amount") };
@@ -191,8 +191,12 @@
 		if (lab && lab.label !== ledgerLabel) { grid.update_docfield_property("custom_ledger", "label", ledgerLabel); changed = true; }
 		if (changed && grid.reset_grid) grid.reset_grid();
 		["voucher_type", "total_debit", "total_credit", "difference"].forEach((f) => frm.toggle_display(f, m === "Journal"));
+		frm.set_df_property(MODE, "options", m === "Journal" ? "Journal\nPayment\nReceive" : "Payment\nReceive");
+		frm.set_df_property(MODE, "description", m === "Journal" ? "" : __("F5 Payment, F6 Receive"));
+		frm.toggle_display(MODE, m !== "Journal");
+		frm.set_df_property(MODE, "read_only", frm.doc.docstatus !== 0 ? 1 : 0);
 		frm.set_query(CASH, () => ({ filters: { company: frm.doc.company, is_group: 0, disabled: 0, account_type: ["in", ["Cash", "Bank"]] } }));
-		// the account's own line is not shown on a Payment / Receipt
+		// the account's own line is not shown on a Payment / Receive
 		(frm.doc.accounts || []).forEach((d) => {
 			const gr = grid.grid_rows_by_docname[d.name];
 			if (gr && gr.wrapper) gr.wrapper.toggle(!(single(frm) && d.custom_cash_line));
@@ -270,7 +274,7 @@
 		const canSubmit = !!(frm.perm && frm.perm[0] && frm.perm[0].submit);
 		const d = new frappe.ui.Dialog({
 			title: __("Accept?"),
-			fields: [{ fieldtype: "HTML", options: `<p class="vibe-accept">${canSubmit ? __("Save and post this {0}?", [__(modeOf(frm) === "Journal" ? "entry" : modeOf(frm).toLowerCase())]) : __("Save this entry?")} <span>${__("Enter = Yes, Esc = No")}</span></p>` }],
+			fields: [{ fieldtype: "HTML", options: `<p class="vibe-accept">${canSubmit ? __("Save and post this {0}?", [__({ Journal: "entry", Payment: "payment", Receive: "receipt" }[modeOf(frm)])]) : __("Save this entry?")} <span>${__("Enter = Yes, Esc = No")}</span></p>` }],
 			primary_action_label: __("Yes"),
 			primary_action() {
 				d.hide();
@@ -293,22 +297,44 @@
 		setTimeout(() => d.get_primary_btn().focus(), 50);
 	};
 
-	// F5 Payment, F6 Receipt, F7 Journal (as in Tally): on a journal entry being made, or from the list a new one
-	const FKEYS = { F5: "Payment", F6: "Receipt", F7: "Journal" };
+	// Tally's keys. On Payment Entry: F5 a new Payment voucher, F6 a new Receive voucher (many lines, kept in the books as a
+	// cash / bank journal). On Journal Entry: F7 a new journal; on a Payment / Receive being made, F5 / F6 switch between them.
+	const newVoucher = (mode) => frappe.new_doc(JE, { [MODE]: mode });
 	window.addEventListener("keydown", (e) => {
-		const want = FKEYS[e.key];
-		if (!want || e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.ctrlKey || e.metaKey || e.altKey || !["F5", "F6", "F7"].includes(e.key)) return;
 		const route = frappe.get_route() || [];
-		if (route[1] !== JE) return;
-		e.preventDefault(); // F5 here does not reload the page
-		e.stopPropagation();
-		if (route[0] === "Form" && isJE() && cur_frm.doc.docstatus === 0) {
-			if (modeOf(cur_frm) !== want) cur_frm.set_value(MODE, want);
-		} else {
-			frappe.new_doc(JE, { [MODE]: want });
+		const stop = () => { e.preventDefault(); e.stopPropagation(); };
+		if (route[1] === "Payment Entry" && e.key !== "F7") {
+			stop();
+			newVoucher(e.key === "F5" ? "Payment" : "Receive");
+		} else if (route[1] === JE) {
+			const draft = route[0] === "Form" && isJE() && cur_frm.doc.docstatus === 0;
+			if (e.key === "F7") {
+				stop();
+				if (draft && cur_frm.is_new() && !(cur_frm.doc.accounts || []).some((d) => d.custom_ledger)) cur_frm.set_value(MODE, "Journal");
+				else if (!draft || single(cur_frm)) newVoucher("Journal");
+			} else if (draft && single(cur_frm)) {
+				stop();
+				cur_frm.set_value(MODE, e.key === "F5" ? "Payment" : "Receive");
+			}
 		}
 	}, true);
-	// Payment / Receipt: Enter on an empty Particulars line accepts the voucher (before the table's own Enter)
+	// the Payment Entry list: Payment (F5) and Receive (F6) buttons, and the vouchers made that way
+	const listButtons = () => {
+		const l = window.cur_list;
+		if (!l || l.doctype !== "Payment Entry" || !l.page || l.page.vibe_vouchers) return;
+		l.page.vibe_vouchers = true;
+		l.page.add_inner_button(__("Payment (F5)"), () => newVoucher("Payment"));
+		l.page.add_inner_button(__("Receive (F6)"), () => newVoucher("Receive"));
+		l.page.add_inner_button(__("Payment / Receive vouchers"), () =>
+			frappe.set_route("List", JE, { [MODE]: ["in", ["Payment", "Receive"]] }));
+	};
+	const watchList = () => { [300, 1000, 2500].forEach((ms) => setTimeout(listButtons, ms)); };
+	if (frappe.router && frappe.router.on) frappe.router.on("change", watchList);
+	$(document).on("page-change", watchList);
+	watchList();
+
+	// Payment / Receive: Enter on an empty Particulars line accepts the voucher (before the table's own Enter)
 	window.addEventListener("keydown", (e) => {
 		const t = e.target;
 		if (e.key !== "Enter" || e.shiftKey || !isJE() || !single(cur_frm) || cur_frm.doc.docstatus !== 0 || accepting) return;
@@ -402,7 +428,7 @@
 	});
 	frappe.ui.form.on(JE, {
 		setup(frm) {
-			// ERPNext puts the balancing amount on a last line when its account is set: not on a Payment / Receipt,
+			// ERPNext puts the balancing amount on a last line when its account is set: not on a Payment / Receive,
 			// where the account's own line balances it on save
 			const ej = window.erpnext && erpnext.journal_entry;
 			if (ej && ej.set_amount_on_last_row && !ej.set_amount_on_last_row.vibe) {
@@ -426,7 +452,7 @@
 		company(frm) { ledgers = null; load(frm); },
 		[MODE](frm) { applyMode(frm); focusFirstLedger(); },
 		validate(frm) {
-			// the hidden column of a Payment / Receipt is emptied before saving
+			// the hidden column of a Payment / Receive is emptied before saving
 			const m = modeOf(frm);
 			if (m === "Journal") return;
 			(frm.doc.accounts || []).forEach((d) => {
