@@ -39,11 +39,39 @@ def current_account(company, other_company):
     account_name = f"{store_name(other_company)} Current Account"
     name = frappe.db.get_value("Account", {"account_name": account_name, "company": company, "is_group": 0}, "name")
     if not name:
+        ensure_current_accounts()
+        name = frappe.db.get_value("Account", {"account_name": account_name, "company": company, "is_group": 0}, "name")
+    if not name:
         frappe.throw(
             _("The account {0} is missing for {1}, so the inter-store entry cannot be made.").format(account_name, company),
             title=_("Inter-store account missing"),
         )
     return name
+
+
+def ensure_current_accounts():
+    """Make the Current Accounts that are missing: in each Branch company "<head> Current Account" under Current Assets
+    (due from the head), in the head "<branch> Current Account" under Current Liabilities (payable to the branch)."""
+    from sarkarneel531_erp.vibe_parts.company_stores import branch_companies
+
+    head = head_company()
+    if not head:
+        return
+    for branch in branch_companies():
+        for company, other, group, root in ((branch, head, "Current Assets", "Asset"),
+                                            (head, branch, "Current Liabilities", "Liability")):
+            account_name = f"{store_name(other)} Current Account"
+            if frappe.db.exists("Account", {"account_name": account_name, "company": company}):
+                continue
+            parent = frappe.db.get_value("Account", {"company": company, "account_name": group, "is_group": 1}, "name") \
+                or frappe.db.get_value("Account", {"company": company, "root_type": root, "is_group": 1}, "name",
+                                       order_by="lft desc")
+            if not parent:
+                continue
+            acc = frappe.get_doc({"doctype": "Account", "account_name": account_name, "company": company,
+                                  "parent_account": parent, "is_group": 0})
+            acc.flags.ignore_permissions = True
+            acc.insert()
 
 
 def post(company, posting_date, remark, rows, marks):
@@ -226,6 +254,7 @@ def setup():
         update=True,
     )
     frappe.clear_cache(doctype="Journal Entry")
+    ensure_current_accounts()
 
 
 def sent_to_head(invoice):
