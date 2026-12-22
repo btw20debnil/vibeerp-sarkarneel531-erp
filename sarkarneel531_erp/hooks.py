@@ -392,3 +392,7 @@ after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.journal_led
 doc_events.setdefault("Journal Entry", {})["before_validate"] = _vp_add(doc_events.get("Journal Entry", {}).get("before_validate"),
                                                                        "sarkarneel531_erp.vibe_parts.journal_ledger.fill")
 # loaded on every page (not only the form): F5 / F6 / F7 also work on the Journal Entry list
+
+# --- Payment (F5) / Receive (F6) vouchers kept as Payment Entries, one per line, sharing a voucher number (tally_voucher.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.tally_voucher.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.tally_voucher.setup")

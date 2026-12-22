@@ -197,6 +197,11 @@
 		frm.set_df_property(MODE, "options", m === "Journal" ? "Journal\nPayment\nReceive" : "Payment\nReceive");
 		frm.set_df_property(MODE, "description", m === "Journal" ? "" : __("F5 Payment, F6 Receive"));
 		frm.toggle_display(MODE, m !== "Journal");
+		if (m !== "Journal" && frm.is_new()) {
+			// shown as what it is: a Payment / Receive, under Payment Entry
+			frm.page.set_title(__(m === "Payment" ? "Payment" : "Receive"));
+			if (frappe.breadcrumbs) { frappe.breadcrumbs.add("Accounts", "Payment Entry"); frappe.breadcrumbs.update && frappe.breadcrumbs.update(); }
+		}
 		frm.set_df_property(MODE, "read_only", frm.doc.docstatus !== 0 ? 1 : 0);
 		frm.set_query(CASH, () => ({ filters: { company: frm.doc.company, is_group: 0, disabled: 0, account_type: ["in", ["Cash", "Bank"]] } }));
 		// the account's own line is not shown on a Payment / Receive
@@ -272,6 +277,23 @@
 		if (gr && tries % 10 === 0) gr.activate();
 		if (tries < 80) setTimeout(() => focusFirstLedger(tries + 1), 50);
 	};
+	// a Payment / Receive voucher is kept as Payment Entries, one per line (vibe_parts/tally_voucher.py)
+	let posting = false;
+	const postVoucher = (frm) => {
+		if (posting) return;
+		posting = true;
+		const mode = modeOf(frm);
+		frappe.xcall("sarkarneel531_erp.vibe_parts.tally_voucher.post", { doc: frm.doc }, "POST", { freeze: true, freeze_message: __("Saving...") })
+			.then((r) => {
+				frappe.show_alert({ message: __("{0} saved ({1} payment entries)", [r.voucher, r.entries.length]), indicator: "green" }, 5);
+				Object.keys(balances).forEach((k) => delete balances[k]);
+				const old = frm.doc.name;
+				frappe.new_doc(JE, { [MODE]: mode });
+				setTimeout(() => frappe.model.clear_doc(JE, old), 1500); // the screen's own draft is never kept
+				focusFirstLedger();
+			})
+			.finally(() => { posting = false; });
+	};
 	const accept = (frm) => {
 		accepting = true;
 		const canSubmit = !!(frm.perm && frm.perm[0] && frm.perm[0].submit);
@@ -281,6 +303,7 @@
 			primary_action_label: __("Yes"),
 			primary_action() {
 				d.hide();
+				if (single(frm)) return postVoucher(frm);
 				frm.save(canSubmit ? "Submit" : "Save").then(() => {
 					if (frm.is_new()) return;
 					frappe.show_alert({ message: __("{0} saved", [frm.doc.name]), indicator: "green" }, 4);
@@ -329,8 +352,7 @@
 		l.page.vibe_vouchers = true;
 		l.page.add_inner_button(__("Payment (F5)"), () => newVoucher("Payment"));
 		l.page.add_inner_button(__("Receive (F6)"), () => newVoucher("Receive"));
-		l.page.add_inner_button(__("Payment / Receive vouchers"), () =>
-			frappe.set_route("List", JE, { [MODE]: ["in", ["Payment", "Receive"]] }));
+		l.page.add_inner_button(__("Vouchers only"), () => l.filter_area.add([["Payment Entry", "custom_voucher_no", "is", "set"]]));
 	};
 	const watchList = () => { [300, 1000, 2500].forEach((ms) => setTimeout(listButtons, ms)); };
 	if (frappe.router && frappe.router.on) frappe.router.on("change", watchList);
@@ -455,7 +477,12 @@
 		company(frm) { ledgers = null; load(frm); },
 		[MODE](frm) { applyMode(frm); focusFirstLedger(); },
 		validate(frm) {
-			// the hidden column of a Payment / Receive is emptied before saving
+			// a Payment / Receive is not saved as a journal: Ctrl+S asks "Accept?" and makes the Payment Entries
+			if (single(frm)) {
+				frappe.validated = false;
+				if (!accepting) accept(frm);
+				return;
+			}
 			const m = modeOf(frm);
 			if (m === "Journal") return;
 			(frm.doc.accounts || []).forEach((d) => {
