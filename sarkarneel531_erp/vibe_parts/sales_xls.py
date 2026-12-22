@@ -125,9 +125,12 @@ def _customer(name):
 
 
 def _company():
-    company = frappe.defaults.get_user_default("Company")
+    # the login's store (its Company User Permission), else its default company, else the site default
+    from sarkarneel531_erp.vibe_parts.company_stores import user_company
+
+    company = user_company()
     if not company:
-        frappe.throw(_("Set a default company for your login first."))
+        frappe.throw(_("No company found for your login. Ask the admin to give it a store."))
     return company
 
 
