@@ -185,6 +185,7 @@ def post(company, posting_date, remark, rows, marks):
             row["store"] = store
         if extra:
             row.update(extra[0])
+        row.setdefault("user_remark", remark)  # shown in the General Ledger's Remarks, in both stores' books
         entry.append("accounts", row)
     entry.flags.ignore_permissions = True  # a system entry made by the invoice or the settlement itself
     # ERPNext also checks the user may read each party account (erpnext/accounts/party.py check_account_permission); a
