@@ -40,11 +40,11 @@
 				const box = d.fields_dict.stock.$wrapper;
 				if (!item) return box.empty();
 				const r = (await frappe.call("sarkarneel531_erp.vibe_parts.stock_query.stock", { item_code: item })).message;
-				const body = r.rows.map((x) => `<tr><td>${esc(x.warehouse)}</td><td class="text-right">${format_number(x.actual_qty)}</td>` +
-					`<td class="text-right">${format_number(x.reserved_qty)}</td></tr>`).join("");
+				const body = r.rows.map((x) => `<tr><td>${esc(x.warehouse)}</td><td class="text-right">${format_number(x.actual_qty, null, 0)}</td>` +
+					`<td class="text-right">${format_number(x.reserved_qty, null, 0)}</td></tr>`).join("");
 				const total = r.rows.reduce((t, x) => t + flt(x.actual_qty), 0);
 				box.html(body ? `<table class="table table-bordered"><tr><th>${__("Warehouse")}</th><th class="text-right">${__("In stock")} (${esc(r.uom || "")})</th>` +
-					`<th class="text-right">${__("Reserved")}</th></tr>${body}<tr><th>${__("Total")}</th><th class="text-right">${format_number(total)}</th><th></th></tr></table>`
+					`<th class="text-right">${__("Reserved")}</th></tr>${body}<tr><th>${__("Total")}</th><th class="text-right">${format_number(total, null, 0)}</th><th></th></tr></table>`
 					: `<p class="text-muted">${__("No stock of this item in any warehouse.")}</p>`);
 			};
 			d.show();

@@ -40,7 +40,7 @@
 					? `<table class="table table-bordered"><tr><th></th><th>${__("Invoice")}</th><th>${__("From")}</th><th>${__("Date")}</th>` +
 					  `<th class="text-right">${__("Qty")}</th><th class="text-right">${__("Amount")}</th></tr>` +
 					  rows.map((x) => `<tr><td><input type="checkbox" class="vibe-accept" value="${esc(x.name)}" checked></td><td>${esc(x.name)}</td>` +
-						`<td>${esc(x.seller)}</td><td>${esc(x.posting_date)}</td><td class="text-right">${format_number(x.qty)}</td>` +
+						`<td>${esc(x.seller)}</td><td>${esc(x.posting_date)}</td><td class="text-right">${format_number(x.qty, null, 0)}</td>` +
 						`<td class="text-right">${format_currency(x.total)}</td></tr>`).join("") + "</table>"
 					: `<p class="text-muted">${__("No invoices waiting for this store.")}</p>`);
 			},

@@ -85,6 +85,8 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_item_type_guard.js",
     "/assets/sarkarneel531_erp/js/vibe_customer_card.js",
     "/assets/sarkarneel531_erp/js/vibe_journal_ledger.js",
+    # the item line being typed stays at one level on screen and the page moves under it (Tally style)
+    "/assets/sarkarneel531_erp/js/vibe_keep_line_level.js",
     "/assets/sarkarneel531_erp/js/vibe_item_names2.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
@@ -404,3 +406,8 @@ for _ev, _fn in (("before_cancel", "before_cancel"), ("on_cancel", "on_cancel"),
 # --- Stores are parties in each other's books (RG Panel a Supplier in RG Spare, RG Spare a Customer in RG Panel): what
 #     is left on the old Current Accounts is moved onto the parties once, then those accounts are switched off ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.inter_store.move_old_balances')
+
+# --- quantities are whole numbers: 1, not 1.000 (whole_qty.py; vibe_whole_qty.js does the same in reports) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.whole_qty.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.whole_qty.setup")
+app_include_js = _vp_add(app_include_js, _vp_tag("/assets/sarkarneel531_erp/js/vibe_whole_qty.js"))
