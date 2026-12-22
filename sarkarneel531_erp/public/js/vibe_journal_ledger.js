@@ -131,6 +131,9 @@
 			col.classList.toggle("vibe-je-single", single(frm));
 			const key = keyOf(l.doc);
 			let bal = col.querySelector(":scope > .vibe-je-bal");
+			const row = col.closest(".data-row");
+			const tall = !!(key && key in balances && balances[key] !== null);
+			if (row && row.classList.contains("vibe-je-tall") !== tall) row.classList.toggle("vibe-je-tall", tall);
 			if (!key || balances[key] === null || (key in balances === false)) {
 				if (bal) bal.remove();
 				return;
@@ -481,8 +484,8 @@
 	css.textContent = `
 		.form-grid .grid-row .data-row > .col.vibe-je-ledger { position: relative; padding-left: 30px !important; }
 		.vibe-je-side { position: absolute; left: 8px; top: 12px; z-index: 2; font-size: 11.5px; font-weight: 600; color: #3a6ea5; cursor: pointer; user-select: none; }
-		.form-grid .grid-row .data-row:has(.vibe-je-bal) { height: auto !important; }
-		.form-grid .grid-row .data-row:has(.vibe-je-bal) > .col { height: auto !important; min-height: 43px; }
+		.form-grid .grid-row .data-row.vibe-je-tall { height: auto !important; }
+		.form-grid .grid-row .data-row.vibe-je-tall > .col { height: auto !important; min-height: 43px; }
 		.vibe-je-bal { padding: 0 8px 5px; font-size: 11.5px; font-style: italic; color: #6b7a90; white-space: nowrap; }
 		.vibe-je-bal b { font-weight: 600; color: #4a5565; }
 		.awesomplete > ul.vibe-ledger-list { min-width: 420px !important; max-height: 420px; overflow-y: auto; }
