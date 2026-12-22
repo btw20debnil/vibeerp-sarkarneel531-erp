@@ -85,6 +85,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_fast_item_search.js",
     "/assets/sarkarneel531_erp/js/vibe_item_list_look.js",
     "/assets/sarkarneel531_erp/js/vibe_item_type_guard.js",
+    "/assets/sarkarneel531_erp/js/vibe_customer_card.js",
     "/assets/sarkarneel531_erp/js/vibe_item_names2.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
@@ -379,3 +380,7 @@ doc_events.setdefault("User", {})["before_insert"] = _vp_add(doc_events.get("Use
 doctype_js["User"] = _vp_add(doctype_js.get("User"), "public/js/vibe_user_store_admin.js")
 # the menus follow the roles, last of the User checks (store_menus.set_menus)
 doc_events.setdefault("User", {})["validate"] = _vp_add(doc_events.get("User", {}).get("validate"), "sarkarneel531_erp.vibe_parts.store_menus.set_menus")
+
+# --- Notes and Description on a customer, shown under the customer on invoices and orders (customer_notes.py) ---
+after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.customer_notes.setup")
+after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.customer_notes.setup")
