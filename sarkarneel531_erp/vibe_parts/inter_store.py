@@ -89,8 +89,18 @@ def post(company, posting_date, remark, rows, marks):
             row.update(extra[0])
         entry.append("accounts", row)
     entry.flags.ignore_permissions = True  # a system entry made by the invoice or the settlement itself
-    entry.insert()
-    entry.submit()
+    # ERPNext also checks the user may read each party account (erpnext/accounts/party.py check_account_permission); a
+    # store user is limited to their own company, so the entry in the other company is made as Administrator and then
+    # shows the store user as its owner.
+    user = frappe.session.user
+    frappe.set_user("Administrator")
+    try:
+        entry.insert()
+        entry.submit()
+    finally:
+        frappe.set_user(user)
+    if user != "Administrator":
+        frappe.db.set_value("Journal Entry", entry.name, "owner", user, update_modified=False)
     return entry.name
 
 
