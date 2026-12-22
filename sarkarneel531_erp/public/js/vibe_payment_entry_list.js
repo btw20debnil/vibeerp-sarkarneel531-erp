@@ -44,42 +44,67 @@ function store_transaction_send(info, listview) {
 }
 
 function store_transaction_receive(info, listview) {
+	const esc = frappe.utils.escape_html;
 	const accounts = info.accounts.map((a) => a.name);
 	const kind = (n) => (info.accounts.find((a) => a.name === n) || {}).account_type;
-	let rows = info.pending || [];
-	const label = (r) => `${r.store} sent ${format_currency(r.paid_amount)} by ${(r.via || "cash").toLowerCase()} on ${frappe.datetime.str_to_user(r.posting_date)}${r.reference_no ? " (" + r.reference_no + ")" : ""}`;
+	const rows = info.pending || [];
+	const by_bank = (r) => (r.via || "").toLowerCase() === "bank";
+	const cash = info.default_cash || accounts.find((n) => kind(n) === "Cash") || accounts[0];
+	const bank = info.default_bank || accounts.find((n) => kind(n) === "Bank") || cash;
 	const d = new frappe.ui.Dialog({
 		title: __("Receive money"),
+		size: "large",
 		fields: [
-			{ fieldname: "pending_html", fieldtype: "HTML" },
+			{ fieldname: "list", fieldtype: "HTML" },
 			{
-				fieldname: "payment_entry", label: __("Payment sent"), fieldtype: "Select", reqd: 1,
-				options: rows.map((r) => ({ value: r.name, label: label(r) })),
-				change() {
-					const r = rows.find((x) => x.name === d.get_value("payment_entry"));
-					if (!r) return;
-					d.set_value("amount", r.paid_amount);
-					d.set_value("paid_to", r.paid_to || accounts[0]);
-				},
-			},
-			{ fieldname: "amount", label: __("Amount"), fieldtype: "Currency", reqd: 1 },
-			{
-				fieldname: "paid_to", label: __("Received in"), fieldtype: "Select", reqd: 1, options: accounts.join("\n"),
+				fieldname: "paid_to", label: __("Received in"), fieldtype: "Select", reqd: rows.length ? 1 : 0,
+				options: accounts.join("\n"), default: cash, hidden: rows.length ? 0 : 1,
 				description: __("Cash or bank account of {0}", [info.company]),
 			},
 		],
-		primary_action_label: __("Receive"),
+		primary_action_label: __("Receive selected"),
 		primary_action(v) {
+			const names = checked().map((r) => r.name);
+			if (!names.length) return frappe.msgprint(__("Tick the payments you are receiving."));
 			frappe.call({
-				method: _stx + "receive", type: "POST", args: { payment_entry: v.payment_entry, paid_to: v.paid_to, amount: v.amount },
-				freeze: true,
-				callback(r) { if (r.message) { d.hide(); _stx_done(r, listview); } },
+				method: _stx + "receive_many", type: "POST", freeze: true,
+				args: { payment_entries: JSON.stringify(names), paid_to: v.paid_to },
+				callback(r) {
+					if (!r.message) return;
+					d.hide();
+					frappe.show_alert({ message: __("Received {0} payment(s): {1}", [r.message.received.length, format_currency(r.message.total)]), indicator: "green" });
+					listview.refresh();
+				},
 			});
 		},
 	});
-	d.fields_dict.pending_html.$wrapper.html(rows.length ? "" : `<p class="text-muted">${__("No store payments waiting.")}</p>`);
+	const $w = d.fields_dict.list.$wrapper;
+	const checked = () => [...$w.find(".vibe-stx-rx:checked")].map((el) => rows[+el.value]);
+	let touched = false;
+	const refresh = () => {
+		const sel = checked();
+		const total = sel.reduce((t, r) => t + flt(r.paid_amount), 0);
+		$w.find(".vibe-stx-total").text(`${__("Selected")}: ${sel.length} · ${__("Total")}: ${format_currency(total)}`);
+		$w.find(".vibe-stx-all").prop("checked", sel.length === rows.length);
+		if (!touched && sel.length) d.set_value("paid_to", sel.every(by_bank) ? bank : cash);
+	};
+	$w.html(rows.length
+		? `<table class="table table-bordered"><tr><th><input type="checkbox" class="vibe-stx-all" checked title="${__("Select all")}"></th>` +
+		  `<th>${__("Store")}</th><th>${__("Date")}</th><th class="text-right">${__("Amount")}</th><th>${__("Cash / Bank")}</th><th>${__("Reference")}</th></tr>` +
+		  rows.map((r, i) => `<tr><td><input type="checkbox" class="vibe-stx-rx" value="${i}" checked></td><td>${esc(r.store || "")}</td>` +
+			`<td>${esc(frappe.datetime.str_to_user(r.posting_date))}</td><td class="text-right">${format_currency(r.paid_amount)}</td>` +
+			`<td>${by_bank(r) ? __("Bank") : __("Cash")}</td><td>${esc(r.reference_no || "")}</td></tr>`).join("") +
+		  `</table><p class="vibe-stx-total text-right" style="font-weight:600"></p>`
+		: `<p class="text-muted">${__("No store payments waiting.")}</p>`);
+	$w.on("change", ".vibe-stx-all", function () { $w.find(".vibe-stx-rx").prop("checked", this.checked); refresh(); });
+	$w.on("change", ".vibe-stx-rx", refresh);
 	d.show();
-	if (rows.length) { d.set_value("payment_entry", rows[0].name); d.fields_dict.payment_entry.df.change(); }
+	if (rows.length) {
+		refresh();
+		d.fields_dict.paid_to.$input.on("change", () => { touched = true; });
+	} else {
+		d.get_primary_btn().hide();
+	}
 }
 
 const _stx_prev_onload = frappe.listview_settings["Payment Entry"].onload;

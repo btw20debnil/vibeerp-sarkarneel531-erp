@@ -5,9 +5,10 @@ On the Payment Entry list the "Store Transaction" button has two choices:
   submits a Pay entry in the sender's books. At the same time a DRAFT Receive entry is made in the other store's books (the
   amount sent, into its cash, or its bank when the money went by bank), so the receiving store sees in its Payment Entry list
   which store sent how much.
-- Receive money: the store's drafts waiting to be received (store, amount, cash or bank). Pick one, say which of its own
-  cash / bank accounts got the money (and change the amount if needed) and it is submitted. The draft may also be submitted
-  from its own form.
+- Receive money: a ticked list of the store's drafts waiting to be received (store, date, amount, cash or bank, reference),
+  like Accept from Store. Tick the ones that came in, say which of its own cash / bank accounts got the money and each is
+  submitted as its own entry at the amount sent (receive_many, all or none). receive() still takes one draft and an amount.
+  The draft may also be submitted from its own form.
 Each store stands in another store's books as ONE party, the same one the other inter-store entries use (inter_store.py):
 in RG Spare a Branch (RG Panel) is a Supplier and RG Shop-1 a Customer; in a Branch RG Spare is a Customer; in RG Shop-1
 RG Spare is a Supplier; between two stores that are neither head nor branch of each other, a Customer. A payment to or
@@ -206,31 +207,57 @@ def send(amount, paid_from, to_company=None, posting_date=None, reference_no=Non
     return {"name": pe.name, "amount": amount, "draft": draft, "to": store_name(to_company)}
 
 
+def _receive_one(payment_entry, company, paid_to, amount, user):
+    """Lock one Pending draft of `company`, set the account / amount and submit it (run as Administrator)."""
+    pe = frappe.get_doc("Payment Entry", payment_entry, for_update=True)
+    if pe.docstatus != 0 or pe.company != company or pe.get(STATUS) != "Pending" or not pe.get(LINK):
+        frappe.throw(_("{0} is not waiting to be received.").format(payment_entry))
+    amt = flt(amount) or flt(pe.paid_amount)
+    if amt <= 0:
+        frappe.throw(_("Enter an amount."))
+    pe.paid_to = paid_to
+    pe.paid_amount = pe.received_amount = amt
+    pe.posting_date = getdate(nowdate())
+    pe.flags.ignore_permissions = True
+    pe.save()
+    pe.submit()
+    frappe.db.set_value("Payment Entry", pe.name, "owner", user, update_modified=False)
+    return pe
+
+
 @frappe.whitelist(methods=["POST"])
 def receive(payment_entry, paid_to, amount=None):
     """This store submits a draft receipt, with the account that got the money and the amount (may be changed)."""
     company = _caller_company()
     _check_account(paid_to, company)
     user = frappe.session.user
+    pe = _as_admin(lambda: _receive_one(payment_entry, company, paid_to, amount, user))
+    return {"name": pe.name, "amount": pe.paid_amount}
+
+
+@frappe.whitelist(methods=["POST"])
+def receive_many(payment_entries, paid_to):
+    """This store receives several waiting store payments at once, all into one cash / bank account, each at the amount
+    sent. Each stays its own Payment Entry. All in one go: if one cannot be received, none is kept."""
+    company = _caller_company()
+    _check_account(paid_to, company)
+    names = frappe.parse_json(payment_entries) if isinstance(payment_entries, str) else payment_entries
+    names = list(dict.fromkeys(n for n in (names or []) if n))
+    if not names:
+        frappe.throw(_("Tick the payments you are receiving."))
+    user = frappe.session.user
 
     def go():
-        pe = frappe.get_doc("Payment Entry", payment_entry, for_update=True)
-        if pe.docstatus != 0 or pe.company != company or pe.get(STATUS) != "Pending" or not pe.get(LINK):
-            frappe.throw(_("{0} is not waiting to be received.").format(payment_entry))
-        amt = flt(amount) or flt(pe.paid_amount)
-        if amt <= 0:
-            frappe.throw(_("Enter an amount."))
-        pe.paid_to = paid_to
-        pe.paid_amount = pe.received_amount = amt
-        pe.posting_date = getdate(nowdate())
-        pe.flags.ignore_permissions = True
-        pe.save()
-        pe.submit()
-        frappe.db.set_value("Payment Entry", pe.name, "owner", user, update_modified=False)
-        return pe
+        frappe.db.savepoint("stx_receive_many")
+        try:
+            return [_receive_one(n, company, paid_to, None, user) for n in names]
+        except Exception:
+            frappe.db.rollback(save_point="stx_receive_many")
+            raise
 
-    pe = _as_admin(go)
-    return {"name": pe.name, "amount": pe.paid_amount}
+    done = _as_admin(go)
+    return {"received": [{"name": pe.name, "amount": pe.paid_amount} for pe in done],
+            "total": sum(flt(pe.paid_amount) for pe in done)}
 
 
 def on_submit(doc, method=None):
