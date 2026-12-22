@@ -86,6 +86,7 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_item_list_look.js",
     "/assets/sarkarneel531_erp/js/vibe_item_type_guard.js",
     "/assets/sarkarneel531_erp/js/vibe_customer_card.js",
+    "/assets/sarkarneel531_erp/js/vibe_journal_ledger.js",
     "/assets/sarkarneel531_erp/js/vibe_item_names2.js",
     "/assets/sarkarneel531_erp/js/vibe_stock_query2.js",
     "/assets/sarkarneel531_erp/js/vibe_keys4.js",
@@ -390,4 +391,4 @@ after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.journal_led
 after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.journal_ledger.setup")
 doc_events.setdefault("Journal Entry", {})["before_validate"] = _vp_add(doc_events.get("Journal Entry", {}).get("before_validate"),
                                                                        "sarkarneel531_erp.vibe_parts.journal_ledger.fill")
-doctype_js["Journal Entry"] = _vp_add(doctype_js.get("Journal Entry"), "public/js/vibe_journal_ledger.js")
+# loaded on every page (not only the form): F5 / F6 / F7 also work on the Journal Entry list

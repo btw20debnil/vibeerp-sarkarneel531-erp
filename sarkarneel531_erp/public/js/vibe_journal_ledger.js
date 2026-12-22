@@ -7,12 +7,20 @@
 // - under the ledger: "Cur Bal", the ledger's balance with this entry's amounts in it, Dr or Cr, changing as you type.
 // - Enter goes from the ledger to the line's own amount only. When debit and credit match, Enter on the last line asks
 //   "Accept?": Yes saves (and submits, for logins that may submit) and opens the next blank entry.
+// Payment and Receipt (Tally's F5 / F6; F7 goes back to Journal): the Voucher box at the top picks the kind. A Payment or
+// Receipt has the cash / bank Account at the top with its Current balance, and lines of a ledger and one Amount each
+// (Payment: paid to them, Receipt: received from them), each with its Cur Bal. The account's own line is made on save
+// and not shown. Enter on an empty line accepts the voucher.
 (() => {
 	const DT = "Journal Entry Account";
 	const JE = "Journal Entry";
 	const DR = "debit_in_account_currency";
 	const CR = "credit_in_account_currency";
 	const isJE = () => window.cur_frm && cur_frm.doctype === JE;
+	const MODE = "custom_tally_mode";
+	const CASH = "custom_cash_account";
+	const modeOf = (frm) => (frm && frm.doc[MODE]) || "Journal";
+	const single = (frm) => modeOf(frm) !== "Journal"; // Payment or Receipt
 
 	// ---- the ledger list -------------------------------------------------------------------------------------------
 	let ledgers = null, kinds = {}, labels = {}, forCompany = null;
@@ -64,9 +72,13 @@
 	};
 	const lines = (frm) => {
 		const grid = gridOf(frm);
-		return (frm.doc.accounts || []).map((d) => {
+		return (frm.doc.accounts || []).filter((d) => !(single(frm) && d.custom_cash_line)).map((d) => {
 			const gr = grid && grid.grid_rows_by_docname[d.name];
-			return { doc: d, gr, dr: gr ? liveAmount(gr, DR) : flt(d[DR]), cr: gr ? liveAmount(gr, CR) : flt(d[CR]) };
+			let dr = gr ? liveAmount(gr, DR) : flt(d[DR]), cr = gr ? liveAmount(gr, CR) : flt(d[CR]);
+			// a Payment's lines are paid (debit), a Receipt's received (credit): the other column does not count
+			if (modeOf(frm) === "Payment") cr = 0;
+			if (modeOf(frm) === "Receipt") dr = 0;
+			return { doc: d, gr, dr, cr };
 		});
 	};
 	const sideAt = (list, i) => {
@@ -76,13 +88,16 @@
 		const before = list.slice(0, i).reduce((t, x) => t + x.dr - x.cr, 0);
 		return before > 0.005 ? "To" : "By";
 	};
-	const keyOf = (d) => (d.party ? `${d.party_type}::${d.party}` : d.account ? `Account::${d.account}` : null);
+	const keyOf = (d) => (d && d.custom_cash_line ? `Account::${d.account}` : keyOf2(d));
+	const keyOf2 = (d) => (d.party ? `${d.party_type}::${d.party}` : d.account ? `Account::${d.account}` : null);
 
 	// ---- current balances ------------------------------------------------------------------------------------------
 	const balances = {}; // "Customer::name" -> balance saved in the books (debit positive)
 	let asking = null, askTimer = null;
 	const fetchMissing = (frm) => {
-		const want = [...new Set((frm.doc.accounts || []).map(keyOf).filter((k) => k && !(k in balances)))];
+		const all = (frm.doc.accounts || []).map(keyOf);
+		if (single(frm) && frm.doc[CASH]) all.push(`Account::${frm.doc[CASH]}`);
+		const want = [...new Set(all.filter((k) => k && !(k in balances)))];
 		if (!want.length || asking) return;
 		clearTimeout(askTimer);
 		askTimer = setTimeout(() => {
@@ -111,7 +126,9 @@
 				side.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); flip(frm, l.doc.name); });
 				col.prepend(side);
 			}
-			set(side, __(sideAt(list, i)));
+			set(side, single(frm) ? "" : __(sideAt(list, i)));
+			side.style.display = single(frm) ? "none" : "";
+			col.classList.toggle("vibe-je-single", single(frm));
 			const key = keyOf(l.doc);
 			let bal = col.querySelector(":scope > .vibe-je-bal");
 			if (!key || balances[key] === null || (key in balances === false)) {
@@ -127,7 +144,60 @@
 			}
 			set(bal.querySelector("b"), money(balances[key] + mine));
 		});
+		paintCash(frm, list, draft);
 		fetchMissing(frm);
+	};
+	// Payment / Receipt: the Account's Current balance, with this voucher in it, under the Account box
+	const paintCash = (frm, list, draft) => {
+		const f = frm.fields_dict[CASH];
+		if (!f || !f.wrapper) return;
+		let box = f.wrapper.querySelector(".vibe-je-cash");
+		const key = frm.doc[CASH] ? `Account::${frm.doc[CASH]}` : null;
+		if (!single(frm) || !key || !(key in balances) || balances[key] === null) {
+			if (box) box.remove();
+			return;
+		}
+		const paid = list.reduce((t, l) => t + l.dr - l.cr, 0); // the lines' side; the account takes the other
+		const v = balances[key] + (draft ? -paid : 0);
+		if (!box) {
+			box = document.createElement("div");
+			box.className = "vibe-je-cash";
+			box.innerHTML = `<span>${__("Current balance")}:</span> <b></b>`;
+			(f.wrapper.querySelector(".control-input-wrapper") || f.wrapper).appendChild(box);
+		}
+		set(box.querySelector("b"), money(v));
+	};
+	// the view of each kind: columns, labels, what is hidden
+	const applyMode = (frm) => {
+		const grid = gridOf(frm);
+		if (!grid) return;
+		const m = modeOf(frm);
+		const want = {
+			[DR]: m !== "Receipt" ? 1 : 0,
+			[CR]: m !== "Payment" ? 1 : 0,
+		};
+		const label = { [DR]: m === "Journal" ? __("Debit") : __("Amount"), [CR]: m === "Journal" ? __("Credit") : __("Amount") };
+		let changed = false;
+		[DR, CR].forEach((f) => {
+			const df = grid.docfields.find((d) => d.fieldname === f);
+			if (df && (cint(df.in_list_view) !== want[f] || df.label !== label[f])) {
+				grid.update_docfield_property(f, "in_list_view", want[f]);
+				grid.update_docfield_property(f, "label", label[f]);
+				changed = true;
+			}
+		});
+		const lab = grid.docfields.find((d) => d.fieldname === "custom_ledger");
+		const ledgerLabel = m === "Journal" ? __("Ledger") : __("Particulars");
+		if (lab && lab.label !== ledgerLabel) { grid.update_docfield_property("custom_ledger", "label", ledgerLabel); changed = true; }
+		if (changed && grid.reset_grid) grid.reset_grid();
+		["voucher_type", "total_debit", "total_credit", "difference"].forEach((f) => frm.toggle_display(f, m === "Journal"));
+		frm.set_query(CASH, () => ({ filters: { company: frm.doc.company, is_group: 0, disabled: 0, account_type: ["in", ["Cash", "Bank"]] } }));
+		// the account's own line is not shown on a Payment / Receipt
+		(frm.doc.accounts || []).forEach((d) => {
+			const gr = grid.grid_rows_by_docname[d.name];
+			if (gr && gr.wrapper) gr.wrapper.toggle(!(single(frm) && d.custom_cash_line));
+		});
+		soon(frm);
 	};
 	let paintTimer = null;
 	const soon = (frm) => { clearTimeout(paintTimer); paintTimer = setTimeout(() => paint(frm), 30); };
@@ -159,7 +229,7 @@
 
 	// ---- Enter: the line's own amount only; Accept? when balanced ------------------------------------------------
 	window.vibe_skip_box = (rowEl, fieldname) => {
-		if (!isJE() || (fieldname !== DR && fieldname !== CR)) return false;
+		if (!isJE() || (fieldname !== DR && fieldname !== CR) || single(cur_frm)) return false;
 		const list = lines(cur_frm);
 		const i = list.findIndex((l) => l.doc.name === rowEl.getAttribute("data-name"));
 		if (i < 0) return false;
@@ -167,7 +237,7 @@
 	};
 	let accepting = false;
 	window.vibe_line_end = () => {
-		if (!isJE() || accepting || cur_frm.doc.docstatus !== 0) return false;
+		if (!isJE() || accepting || cur_frm.doc.docstatus !== 0 || single(cur_frm)) return false;
 		const list = lines(cur_frm);
 		const dr = list.reduce((t, l) => t + l.dr, 0);
 		const cr = list.reduce((t, l) => t + l.cr, 0);
@@ -178,6 +248,12 @@
 	};
 	const focusFirstLedger = (tries = 0) => {
 		if (!isJE() || !cur_frm.is_new()) {
+			if (tries < 80) setTimeout(() => focusFirstLedger(tries + 1), 50);
+			return;
+		}
+		if (single(cur_frm) && !cur_frm.doc[CASH]) {
+			const f = cur_frm.fields_dict[CASH];
+			if (f && f.$input && f.$input.is(":visible")) return f.$input.focus();
 			if (tries < 80) setTimeout(() => focusFirstLedger(tries + 1), 50);
 			return;
 		}
@@ -194,14 +270,14 @@
 		const canSubmit = !!(frm.perm && frm.perm[0] && frm.perm[0].submit);
 		const d = new frappe.ui.Dialog({
 			title: __("Accept?"),
-			fields: [{ fieldtype: "HTML", options: `<p class="vibe-accept">${canSubmit ? __("Save and post this entry?") : __("Save this entry?")} <span>${__("Enter = Yes, Esc = No")}</span></p>` }],
+			fields: [{ fieldtype: "HTML", options: `<p class="vibe-accept">${canSubmit ? __("Save and post this {0}?", [__(modeOf(frm) === "Journal" ? "entry" : modeOf(frm).toLowerCase())]) : __("Save this entry?")} <span>${__("Enter = Yes, Esc = No")}</span></p>` }],
 			primary_action_label: __("Yes"),
 			primary_action() {
 				d.hide();
 				frm.save(canSubmit ? "Submit" : "Save").then(() => {
 					if (frm.is_new()) return;
 					frappe.show_alert({ message: __("{0} saved", [frm.doc.name]), indicator: "green" }, 4);
-					frappe.new_doc(JE);
+					frappe.new_doc(JE, { [MODE]: modeOf(frm) });
 					focusFirstLedger();
 				});
 			},
@@ -217,10 +293,39 @@
 		setTimeout(() => d.get_primary_btn().focus(), 50);
 	};
 
+	// F5 Payment, F6 Receipt, F7 Journal (as in Tally): on a journal entry being made, or from the list a new one
+	const FKEYS = { F5: "Payment", F6: "Receipt", F7: "Journal" };
+	window.addEventListener("keydown", (e) => {
+		const want = FKEYS[e.key];
+		if (!want || e.ctrlKey || e.metaKey || e.altKey) return;
+		const route = frappe.get_route() || [];
+		if (route[1] !== JE) return;
+		e.preventDefault(); // F5 here does not reload the page
+		e.stopPropagation();
+		if (route[0] === "Form" && isJE() && cur_frm.doc.docstatus === 0) {
+			if (modeOf(cur_frm) !== want) cur_frm.set_value(MODE, want);
+		} else {
+			frappe.new_doc(JE, { [MODE]: want });
+		}
+	}, true);
+	// Payment / Receipt: Enter on an empty Particulars line accepts the voucher (before the table's own Enter)
+	window.addEventListener("keydown", (e) => {
+		const t = e.target;
+		if (e.key !== "Enter" || e.shiftKey || !isJE() || !single(cur_frm) || cur_frm.doc.docstatus !== 0 || accepting) return;
+		if (!t.getAttribute || t.getAttribute("data-fieldname") !== "custom_ledger" || t.value.trim()) return;
+		const list = lines(cur_frm);
+		const filled = list.filter((l) => l.dr || l.cr);
+		if (!filled.length || !cur_frm.doc[CASH] || !filled.every((l) => l.doc.custom_ledger || l.doc.account)) return;
+		e.preventDefault();
+		e.stopPropagation();
+		t.blur();
+		accept(cur_frm);
+	}, true);
+
 	// B / D / T / C in an amount box sets the line's side (as in Tally's Dr / Cr column)
 	document.addEventListener("keydown", (e) => {
 		const t = e.target;
-		if (!isJE() || e.ctrlKey || e.metaKey || e.altKey || !t.getAttribute) return;
+		if (!isJE() || single(cur_frm) || e.ctrlKey || e.metaKey || e.altKey || !t.getAttribute) return;
 		const f = t.getAttribute("data-fieldname");
 		if (f !== DR && f !== CR) return;
 		const k = e.key.toLowerCase();
@@ -281,6 +386,10 @@
 			// ERPNext copies the party of the line above onto a new line: here a new line starts with no ledger
 			setTimeout(() => {
 				const row = locals[cdt] && locals[cdt][cdn];
+				if (row && single(frm) && !row.custom_ledger) {
+					row[DR] = row[CR] = row.debit = row.credit = 0;
+					frm.cscript.update_totals && frm.cscript.update_totals(frm.doc);
+				}
 				if (row && !row.custom_ledger) {
 					row.party = row.party_type = row.account = row.account_currency = "";
 					const gr = gridOf(frm).grid_rows_by_docname[cdn];
@@ -293,6 +402,17 @@
 	});
 	frappe.ui.form.on(JE, {
 		setup(frm) {
+			// ERPNext puts the balancing amount on a last line when its account is set: not on a Payment / Receipt,
+			// where the account's own line balances it on save
+			const ej = window.erpnext && erpnext.journal_entry;
+			if (ej && ej.set_amount_on_last_row && !ej.set_amount_on_last_row.vibe) {
+				const own = ej.set_amount_on_last_row;
+				ej.set_amount_on_last_row = function (f) {
+					if (f && f.doctype === JE && single(f)) return;
+					return own.apply(this, arguments);
+				};
+				ej.set_amount_on_last_row.vibe = true;
+			}
 			// the names come from the loaded list: the box keeps a picked name even after the list changes
 			const df = frappe.meta.get_docfield(DT, "custom_ledger");
 			if (df) df.ignore_validation = 1;
@@ -304,6 +424,18 @@
 			}
 		},
 		company(frm) { ledgers = null; load(frm); },
+		[MODE](frm) { applyMode(frm); focusFirstLedger(); },
+		validate(frm) {
+			// the hidden column of a Payment / Receipt is emptied before saving
+			const m = modeOf(frm);
+			if (m === "Journal") return;
+			(frm.doc.accounts || []).forEach((d) => {
+				if (d.custom_cash_line) return;
+				if (m === "Payment") { d[CR] = 0; d.credit = 0; } else { d[DR] = 0; d.debit = 0; }
+			});
+		},
+		[CASH](frm) { soon(frm); if (frm.doc[CASH]) focusFirstLedger(); },
+		onload_post_render(frm) { applyMode(frm); if (frm.is_new()) focusFirstLedger(); },
 		refresh(frm) {
 			load(frm);
 			const df = frappe.meta.get_docfield(DT, "custom_ledger");
@@ -315,7 +447,7 @@
 				if (!r.custom_ledger && (r.party || r.account)) { r.custom_ledger = r.party || r.account; r.custom_ledger_type = r.party ? r.party_type : "Account"; }
 			});
 			frm.refresh_field("accounts");
-			soon(frm);
+			applyMode(frm);
 		},
 	});
 
@@ -332,6 +464,9 @@
 		.vibe-ledger-list li strong { font-weight: 500; flex: 1; }
 		.vibe-ledger-list mark.vibe-hit { background: transparent; color: #2e64a3; font-weight: 700; padding: 0; }
 		.vibe-ledger-kind { font-size: 11px; color: #8a94a3; }
+		.form-grid .grid-row .data-row > .col.vibe-je-ledger.vibe-je-single { padding-left: 8px !important; }
+		.vibe-je-cash { margin-top: 4px; font-size: 12px; font-style: italic; color: #6b7a90; }
+		.vibe-je-cash b { font-weight: 600; color: #4a5565; }
 		.vibe-accept span { display: block; margin-top: 6px; font-size: 12px; color: #6b7a90; }
 	`;
 	document.head.appendChild(css);

@@ -3,6 +3,7 @@ line's party type, party and account (the party's receivable / payable account) 
 is the store's own. The Account, Party Type, Party and Cost Centre columns are hidden (setup). The amount that balances the
 entry is put on each new line by ERPNext itself (journal_entry.js accounts_add). Safe to run again."""
 import frappe
+from frappe.utils import flt
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 from sarkarneel531_erp.vibe_parts.setters import make_property_setter
@@ -11,6 +12,12 @@ DT = "Journal Entry Account"
 LEDGER = "custom_ledger"
 KIND = "custom_ledger_type"
 KINDS = ("Customer", "Supplier", "Account")
+# Tally's Payment and Receipt vouchers: the cash / bank account at the top, then the lines it is paid to (Payment: the
+# lines are debited, the account credited) or received from (Receipt: the reverse). The account's line is made on save.
+MODE = "custom_tally_mode"
+CASH = "custom_cash_account"
+CASH_LINE = "custom_cash_line"
+MODES = ("Journal", "Payment", "Receipt")
 
 
 def setup():
@@ -19,6 +26,15 @@ def setup():
          "columns": 4, "description": "A customer, supplier or account"},
         {"fieldname": KIND, "label": "Ledger type", "fieldtype": "Select", "options": "\n" + "\n".join(KINDS),
          "insert_after": LEDGER, "read_only": 1, "hidden": 1},
+        {"fieldname": CASH_LINE, "label": "Cash / bank line", "fieldtype": "Check", "insert_after": KIND, "read_only": 1,
+         "hidden": 1},
+    ], "Journal Entry": [
+        {"fieldname": MODE, "label": "Voucher", "fieldtype": "Select", "options": "\n".join(MODES), "default": "Journal",
+         "insert_after": "entry_type_and_date", "in_standard_filter": 1, "in_list_view": 1,
+         "description": "F5 Payment, F6 Receipt, F7 Journal"},
+        {"fieldname": CASH, "label": "Account", "fieldtype": "Link", "options": "Account", "insert_after": MODE,
+         "depends_on": "eval:['Payment','Receipt'].includes(doc.custom_tally_mode)",
+         "mandatory_depends_on": "eval:['Payment','Receipt'].includes(doc.custom_tally_mode)"},
     ]}, update=True)
     for field in ("account", "party_type", "party", "cost_center"):
         make_property_setter(DT, field, "in_list_view", "0", "Check", validate_fields_for_doctype=False)
@@ -122,7 +138,10 @@ def fill(doc, method=None):
         doc.set("accounts", [r for r in rows if r not in empty])
         for i, r in enumerate(doc.accounts, 1):
             r.idx = i
+    _cash_line(doc, store_cc)
     for row in doc.get("accounts") or []:
+        if row.get(CASH_LINE):
+            continue
         if row.get(LEDGER):
             party_type, party, account = _resolve(row.get(LEDGER), row.get(KIND), doc.company)
             if not account:
@@ -139,3 +158,41 @@ def fill(doc, method=None):
             row.set(KIND, "Account")
         if store_cc and row.get("cost_center") in (None, "", main_cc):
             row.cost_center = store_cc
+
+
+def _cash_line(doc, store_cc):
+    """Payment / Receipt: the account's own line, made again from the other lines on every save."""
+    mode = doc.get(MODE) or "Journal"
+    lines = [r for r in doc.get("accounts") or [] if not r.get(CASH_LINE)]
+    if mode not in ("Payment", "Receipt"):
+        # turned into a Journal: the account's line stays, as an ordinary line
+        for r in doc.get("accounts") or []:
+            r.set(CASH_LINE, 0)
+        return
+    cash = doc.get(CASH)
+    if not cash:
+        frappe.throw(frappe._("Choose the cash or bank Account."), title=frappe._("Account missing"))
+    account_type, company = frappe.db.get_value("Account", cash, ["account_type", "company"]) or (None, None)
+    if account_type not in ("Cash", "Bank") or company != doc.company:
+        frappe.throw(frappe._("{0} is not a cash or bank account of {1}.").format(frappe.bold(cash), doc.company))
+    for r in lines:  # a line's amount is on the side of the voucher
+        dr, cr = flt(r.debit_in_account_currency), flt(r.credit_in_account_currency)
+        amount = (dr or cr) if mode == "Payment" else (cr or dr)  # the voucher's own column counts
+        r.debit_in_account_currency, r.credit_in_account_currency = (amount, 0) if mode == "Payment" else (0, amount)
+    total = sum(flt(r.debit_in_account_currency) + flt(r.credit_in_account_currency) for r in lines)
+    doc.set("accounts", lines)
+    doc.append("accounts", {
+        "account": cash, LEDGER: cash, KIND: "Account", CASH_LINE: 1, "cost_center": store_cc or None,
+        "debit_in_account_currency": total if mode == "Receipt" else 0,
+        "credit_in_account_currency": total if mode == "Payment" else 0,
+    })
+    for i, r in enumerate(doc.accounts, 1):
+        r.idx = i
+    doc.voucher_type = "Cash Entry" if account_type == "Cash" else "Journal Entry"
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def cash_accounts(company: str):
+    """The cash and bank accounts of the company, for the Account box of a Payment / Receipt."""
+    return frappe.get_list("Account", filters={"company": company, "is_group": 0, "disabled": 0,
+                                               "account_type": ["in", ["Cash", "Bank"]]}, pluck="name", order_by="name")
