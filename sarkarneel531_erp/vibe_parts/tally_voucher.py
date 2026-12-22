@@ -37,7 +37,7 @@ def setup():
     from frappe.custom.doctype.property_setter.property_setter import make_property_setter
     make_property_setter("Payment Entry", "paid_amount", "in_list_view", 1, "Check", validate_fields_for_doctype=False)
     # list columns: Paid Amount beside the Voucher No
-    fields = [{"fieldname": f} for f in ("status_field", VOUCHER, "paid_amount", VTYPE, "payment_type", "posting_date",
+    fields = [{"fieldname": f} for f in ("status_field", VOUCHER, "paid_amount", VTYPE, "custom_store_txn_status", "payment_type", "posting_date",
                                          "paid_from", "paid_to")]
     lvs = frappe.get_doc("List View Settings", "Payment Entry") if frappe.db.exists("List View Settings", "Payment Entry") \
         else frappe.new_doc("List View Settings")

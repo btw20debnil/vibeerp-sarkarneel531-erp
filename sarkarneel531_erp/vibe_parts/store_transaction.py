@@ -17,7 +17,7 @@ from a supplier or a customer posts on that party's own account, so balances nev
 Every send is its own pair of entries: two stores sending to each other at the same moment never touch each other's
 entries, and receiving locks the one draft being received, so the same money cannot be received twice.
 The sender's entry cannot be cancelled once received (cancelling it before removes the draft); cancelling the receipt makes
-it Pending again with a new draft. No store name is written here: names come from the company's Store name."""
+it In Transit again with a new draft. No store name is written here: names come from the company's Store name."""
 
 import frappe
 from frappe import _
@@ -28,16 +28,20 @@ from sarkarneel531_erp.vibe_parts.company_stores import head_company, store_name
 
 STATUS = "custom_store_txn_status"
 LINK = "custom_store_txn_link"
+IN_TRANSIT, DONE = "In Transit", "Submitted"  # sent and not yet received / received by the other store
 
 
 def setup():
     create_custom_fields({"Payment Entry": [
-        {"fieldname": STATUS, "label": "Store Transaction", "fieldtype": "Select", "options": "\nPending\nReceived",
+        {"fieldname": STATUS, "label": "Store Transaction", "fieldtype": "Select", "options": "\nIn Transit\nSubmitted", "in_list_view": 1, "in_standard_filter": 1,
          "insert_after": "payment_type", "read_only": 1, "no_copy": 1, "allow_on_submit": 1,
-         "description": "Money sent between stores: Pending until the head store receives it"},
+         "description": "Money sent between stores: In Transit until the other store receives it, then Submitted"},
         {"fieldname": LINK, "label": "Store Transaction Entry", "fieldtype": "Data", "insert_after": STATUS,
          "read_only": 1, "no_copy": 1, "allow_on_submit": 1, "description": "The other store's Payment Entry"},
     ]}, update=True)
+    # the words used before
+    frappe.db.sql(f"update `tabPayment Entry` set {STATUS} = %s where {STATUS} = 'Pending'", IN_TRANSIT)
+    frappe.db.sql(f"update `tabPayment Entry` set {STATUS} = %s where {STATUS} = 'Received'", DONE)
     frappe.clear_cache(doctype="Payment Entry")
 
 
@@ -147,7 +151,7 @@ def _make_draft(src_name, target):
               "party_account": account, "paid_from": account, "paid_to": paid_to, "posting_date": src.posting_date,
               "paid_amount": flt(src.paid_amount), "received_amount": flt(src.paid_amount), "source_exchange_rate": 1,
               "target_exchange_rate": 1, "reference_no": src.reference_no or src.name, "reference_date": src.posting_date,
-              STATUS: "Pending", LINK: src.name,
+              STATUS: IN_TRANSIT, LINK: src.name,
               "remarks": _("Sent by {0} ({1}): {2} by {3}").format(sender, src.name, flt(src.paid_amount),
                                                                    _("bank") if by_bank else _("cash"))}
     cc = _cost_centre(target)
@@ -162,7 +166,7 @@ def _make_draft(src_name, target):
 def pending():
     """This store's draft receipts waiting for money other stores sent."""
     company = _caller_company()
-    rows = frappe.get_all("Payment Entry", filters={STATUS: "Pending", "docstatus": 0, "company": company,
+    rows = frappe.get_all("Payment Entry", filters={STATUS: IN_TRANSIT, "docstatus": 0, "company": company,
                                                     "payment_type": "Receive", LINK: ["is", "set"]},
                           fields=["name", "party", "posting_date", "paid_amount", "paid_to", "reference_no", LINK],
                           order_by="posting_date, creation")
@@ -195,7 +199,7 @@ def send(amount, paid_from, to_company=None, posting_date=None, reference_no=Non
         values = {"company": company, "payment_type": "Pay", "party_type": party_type, "party": party,
                   "party_account": account, "paid_from": paid_from, "paid_to": account, "posting_date": date,
                   "paid_amount": amount, "received_amount": amount, "source_exchange_rate": 1, "target_exchange_rate": 1,
-                  "reference_no": reference_no or None, "reference_date": date if reference_no else None, STATUS: "Pending",
+                  "reference_no": reference_no or None, "reference_date": date if reference_no else None, STATUS: IN_TRANSIT,
                   "remarks": _("Sent to {0}").format(store_name(to_company))}
         cc = _cost_centre(company)
         if cc:
@@ -208,9 +212,9 @@ def send(amount, paid_from, to_company=None, posting_date=None, reference_no=Non
 
 
 def _receive_one(payment_entry, company, paid_to, amount, user):
-    """Lock one Pending draft of `company`, set the account / amount and submit it (run as Administrator)."""
+    """Lock one In Transit draft of `company`, set the account / amount and submit it (run as Administrator)."""
     pe = frappe.get_doc("Payment Entry", payment_entry, for_update=True)
-    if pe.docstatus != 0 or pe.company != company or pe.get(STATUS) != "Pending" or not pe.get(LINK):
+    if pe.docstatus != 0 or pe.company != company or pe.get(STATUS) != IN_TRANSIT or not pe.get(LINK):
         frappe.throw(_("{0} is not waiting to be received.").format(payment_entry))
     amt = flt(amount) or flt(pe.paid_amount)
     if amt <= 0:
@@ -261,30 +265,30 @@ def receive_many(payment_entries, paid_to):
 
 
 def on_submit(doc, method=None):
-    """A store's draft receipt is submitted (from Store Transaction or its own form): mark both Received."""
+    """A store's draft receipt is submitted (from Store Transaction or its own form): mark both Submitted."""
     link = doc.get(LINK)
-    if doc.get("payment_type") == "Receive" and doc.get(STATUS) == "Pending" and link:
-        doc.db_set(STATUS, "Received", update_modified=False)
-        frappe.db.set_value("Payment Entry", link, {STATUS: "Received", LINK: doc.name}, update_modified=False)
+    if doc.get("payment_type") == "Receive" and doc.get(STATUS) == IN_TRANSIT and link:
+        doc.db_set(STATUS, DONE, update_modified=False)
+        frappe.db.set_value("Payment Entry", link, {STATUS: DONE, LINK: doc.name}, update_modified=False)
 
 
 def before_cancel(doc, method=None):
     """The sender's entry cannot be cancelled once the other store has received it."""
-    if doc.get(STATUS) == "Received" and doc.get("payment_type") == "Pay" and doc.get(LINK):
+    if doc.get(STATUS) == DONE and doc.get("payment_type") == "Pay" and doc.get(LINK):
         other = frappe.db.get_value("Payment Entry", doc.get(LINK), "company")
         frappe.throw(_("{0} has already received it, ask them to cancel first").format(store_name(other) or other))
 
 
 def on_cancel(doc, method=None):
     """Sender's entry cancelled before it was received: remove the draft. The receipt cancelled: the sender's payment is
-    Pending again, with a new draft."""
+    In Transit again, with a new draft."""
     link = doc.get(LINK)
     if not link or not frappe.db.exists("Payment Entry", link):
         return
     if doc.get("payment_type") == "Pay":
         if frappe.db.get_value("Payment Entry", link, "docstatus") == 0:
             frappe.delete_doc("Payment Entry", link, force=1, ignore_permissions=True)
-    elif doc.get("payment_type") == "Receive" and doc.get(STATUS) == "Received":
-        frappe.db.set_value("Payment Entry", link, {STATUS: "Pending", LINK: ""}, update_modified=False)
+    elif doc.get("payment_type") == "Receive" and doc.get(STATUS) == DONE:
+        frappe.db.set_value("Payment Entry", link, {STATUS: IN_TRANSIT, LINK: ""}, update_modified=False)
         company = doc.company
         _as_admin(lambda: _make_draft(link, company))
