@@ -40,4 +40,11 @@ def entry_has_permission(doc, ptype=None, user=None):
     rows = doc.get("accounts") or []
     if not store or not rows:
         return True
-    return any(r.get("cost_center") == store for r in rows)
+    if any(r.get("cost_center") == store for r in rows):
+        return True
+    if doc.is_new():
+        # a new entry from the journal screen: its lines get the store cost centre in before_validate
+        # (journal_ledger.fill), which runs after this check. Allowed while no line names another cost centre.
+        default = frappe.get_cached_value("Company", doc.get("company"), "cost_center") if doc.get("company") else None
+        return all(not r.get("cost_center") or r.get("cost_center") == default for r in rows)
+    return False
