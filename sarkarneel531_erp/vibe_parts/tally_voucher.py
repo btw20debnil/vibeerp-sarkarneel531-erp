@@ -15,6 +15,7 @@ from frappe.model.naming import make_autoname
 from frappe.utils import flt, getdate, nowdate
 
 VOUCHER = "custom_voucher_no"
+VTYPE = "custom_voucher_type"
 SERIES = {"Payment": "PV-.#####", "Receive": "RV-.#####"}
 
 
@@ -23,7 +24,26 @@ def setup():
         {"fieldname": VOUCHER, "label": "Voucher No", "fieldtype": "Data", "insert_after": "naming_series",
          "read_only": 1, "in_list_view": 1, "in_standard_filter": 1, "search_index": 1, "no_copy": 1,
          "description": "The Payment (F5) or Receive (F6) voucher this entry belongs to"},
+        {"fieldname": VTYPE, "label": "Voucher Type", "fieldtype": "Select", "options": "\nPayment\nReceive",
+         "insert_after": VOUCHER, "read_only": 1, "in_list_view": 1, "in_standard_filter": 1, "no_copy": 1,
+         "description": "Payment (money out) or Receive (money in)"},
     ]}, update=True)
+    # the Paid Amount shows as a list column too
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    make_property_setter("Payment Entry", "paid_amount", "in_list_view", 1, "Check", validate_fields_for_doctype=False)
+    # fill the Voucher Type on entries made before it existed
+    frappe.db.sql(f"""update `tabPayment Entry` set {VTYPE} = case
+            when {VOUCHER} like 'PV-%%' then 'Payment' when {VOUCHER} like 'RV-%%' then 'Receive'
+            when payment_type = 'Pay' then 'Payment' when payment_type = 'Receive' then 'Receive' end
+        where ifnull({VTYPE}, '') = ''""")
+
+
+def set_type(doc, method=None):
+    """Payment Entry before_validate: Voucher Type from the voucher number, else from Pay / Receive. An Internal
+    Transfer made outside a voucher has none."""
+    no = doc.get(VOUCHER) or ""
+    doc.set(VTYPE, "Payment" if no.startswith("PV-") else "Receive" if no.startswith("RV-")
+            else {"Pay": "Payment", "Receive": "Receive"}.get(doc.payment_type) or "")
 
 
 @frappe.whitelist(methods=["POST"])
@@ -81,7 +101,7 @@ def post(doc):
     for party_type, party, account, amount in lines:
         pe = frappe.new_doc("Payment Entry")
         pe.update({
-            "company": company, "posting_date": date, VOUCHER: voucher,
+            "company": company, "posting_date": date, VOUCHER: voucher, VTYPE: mode,
             "paid_amount": amount, "received_amount": amount, "source_exchange_rate": 1, "target_exchange_rate": 1,
             "reference_no": voucher, "reference_date": date,  # a bank account needs them
             "remarks": _("{0} voucher {1}").format(_(mode), voucher),

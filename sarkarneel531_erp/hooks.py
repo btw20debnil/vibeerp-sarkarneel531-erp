@@ -396,3 +396,7 @@ doc_events.setdefault("Journal Entry", {})["before_validate"] = _vp_add(doc_even
 # --- Payment (F5) / Receive (F6) vouchers kept as Payment Entries, one per line, sharing a voucher number (tally_voucher.py) ---
 after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.tally_voucher.setup")
 after_migrate = _vp_add(after_migrate, "sarkarneel531_erp.vibe_parts.tally_voucher.setup")
+doc_events.setdefault("Payment Entry", {})["before_validate"] = _vp_add(
+    doc_events.get("Payment Entry", {}).get("before_validate"),
+    "sarkarneel531_erp.vibe_parts.tally_voucher.set_type",
+)
