@@ -39,3 +39,23 @@ def find(txt: str):
         names = [a.strip() for a in text.replace(";", "\n").split("\n") if a.strip()]
         out.append({"item_code": code, "aliases": [{"name": a} for a in names]})
     return out
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def stock_many(codes):
+    """Stock of several items at once, for the item list in a bill's item box: {item: qty}. A store login sees its own store's
+    warehouse only; the Administrator and System Managers see the total over every warehouse. Items the login may not see
+    are left out."""
+    _check()
+    codes = frappe.parse_json(codes) if isinstance(codes, str) else (codes or [])
+    codes = visible_items([c for c in codes if isinstance(c, str)][:200])
+    if not codes:
+        return {}
+    own = my_warehouse()
+    filters = {"item_code": ["in", codes]}
+    if own:
+        filters["warehouse"] = own
+    out = dict.fromkeys(codes, 0)
+    for row in frappe.get_all("Bin", filters=filters, fields=["item_code", "actual_qty"]):
+        out[row.item_code] = (out.get(row.item_code) or 0) + (row.actual_qty or 0)
+    return out
