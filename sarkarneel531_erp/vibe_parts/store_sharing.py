@@ -92,13 +92,18 @@ def conditions(kind, user=None, allow_unmarked=False):
         return ""
     vals = mark_values(kind, visible_stores(kind, store)) + ([""] if allow_unmarked else [])
     inn = ", ".join(frappe.db.escape(v) for v in vals) or "''"
-    return f"ifnull(`tab{kind}`.`{MARK[kind]}`, '') in ({inn})"
+    cond = f"ifnull(`tab{kind}`.`{MARK[kind]}`, '') in ({inn})"
+    if kind in ("Customer", "Supplier"):  # a store never sees itself as a party (it is one only in other stores' books)
+        cond += f" and `tab{kind}`.`name` != {frappe.db.escape(store)}"
+    return cond
 
 
 def has_perm(kind, doc, user=None, allow_unmarked=False):
     store = my_store(user)
     if not store or doc.get("__islocal") or not doc.get("creation"):
         return True
+    if kind in ("Customer", "Supplier") and doc.get("name") == store:
+        return False
     mark = doc.get(MARK[kind]) or ""
     if not mark:
         return allow_unmarked
