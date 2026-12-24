@@ -1,6 +1,6 @@
 // RG Spare: in a box on an item line, Backspace erases letters while the user is typing there (or clicked into the
 // text to edit it). Once a line has been picked from the list, or on just moving into a box, Backspace goes back to the
-// previous box as before (vibe_keys3.js). This listens on window, so it is asked before that script.
+// previous box as before (vibe_keys4.js), and also when the box is empty. This listens on window, so it is asked before that script.
 (() => {
 	if (window.vibe_backspace_edit) return;
 	window.vibe_backspace_edit = true;
@@ -21,6 +21,7 @@
 	window.addEventListener("keydown", (e) => {
 		const t = e.target;
 		if (e.key !== "Backspace" || t !== editing || !t.closest(".grid-row")) return;
+		if (!t.value) return; // nothing left to erase: go back
 		// keep the browser's own erase; only stop the "go back" handling
 		e.stopPropagation();
 	}, true);
