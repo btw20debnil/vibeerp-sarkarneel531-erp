@@ -259,7 +259,13 @@
 	}, true);
 	// redrawing the table drops the cursor for a moment: hide only if it has not come back
 	const check = () => setTimeout(draw, 100);
-	document.addEventListener("focusout", () => on && check(), true);
+	let outside = false; // the mouse was pressed outside the lines: the cursor is not coming back, so no wait
+	document.addEventListener("focusout", () => on && (outside ? setTimeout(draw) : check()), true);
+	document.addEventListener("mousedown", (e) => {
+		const at = on && form();
+		outside = !!at && !rowOf(at, e.target);
+		setTimeout(() => { outside = false; });
+	}, true);
 	document.addEventListener("mousedown", (e) => {
 		const frm = on && form();
 		if (!frm || !locked(frm) || !frm.vibe_hist || frm.vibe_hist.box.contains(e.target) || frm.vibe_hist.btn.contains(e.target)) return;
@@ -268,11 +274,18 @@
 		clicked = name;
 		draw();
 	}, true);
+	// is the mouse on its way to the windows? Then they wait for it; any other way out of the lines hides them at once
+	const heading = (from, to, box) => {
+		const b = box.getBoundingClientRect();
+		const far = (m) => Math.hypot(Math.max(b.left - m.x, 0, m.x - b.right), Math.max(b.top - m.y, 0, m.y - b.bottom));
+		return far(from) - far(to) > Math.hypot(to.x - from.x, to.y - from.y) * (narrow.matches ? 0.25 : 0.6); // under the table it is wide: a slant is enough
+	};
 	const unhover = () => { clearTimeout(leaving); leaving = hover = null; draw(); };
 	document.addEventListener("mousemove", (e) => {
 		const frm = on && form();
 		// the browser also reports a move when the page scrolls under a mouse that stands still
 		if (!frm || !frm.vibe_hist || (e.clientX === mouse.x && e.clientY === mouse.y)) return;
+		const from = mouse;
 		mouse = { x: e.clientX, y: e.clientY };
 		if (rest && Math.hypot(mouse.x - rest.x, mouse.y - rest.y) < 10) return;
 		rest = null;
@@ -284,7 +297,11 @@
 			hover = name;
 			needAll(frm, true);
 			draw();
-		} else if (hover && !leaving) leaving = setTimeout(unhover, 400); // time to reach the windows and scroll them
+		} else if (hover) {
+			clearTimeout(leaving);
+			if (heading(from, mouse, frm.vibe_hist.box)) leaving = setTimeout(unhover, 300); // stopped on the way
+			else unhover();
+		}
 	}, { capture: true, passive: true });
 	document.documentElement.addEventListener("mouseleave", () => hover && unhover());
 	// the item highlighted in the search list: asked for before it is picked
