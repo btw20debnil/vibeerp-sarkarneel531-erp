@@ -1,6 +1,6 @@
-// "Sales history" switch on Sales Order and Sales Invoice. When it is on and the cursor is on an item line, the panel on
-// the right shows what that item was sold for to this customer before and, below it, to other customers. Off by default;
-// it stays as set from bill to bill until the page is loaded again.
+// "Sales history" switch on Sales Order and Sales Invoice. When it is on and the cursor is on an item line, two
+// windows on the right show what that item was sold for before: to this customer (top) and to other customers (bottom).
+// Off by default; it stays as set from bill to bill until the page is loaded again.
 // The numbers are asked for ahead (whole bill at once, and the item highlighted in the search list), so moving to another
 // line only reads memory and draws at once.
 (() => {
@@ -21,34 +21,38 @@
 		.vibe-hist-switch[aria-checked="true"] { color: var(--text-color); }
 		.vibe-hist-switch[aria-checked="true"] i { background: #3a6ea5; }
 		.vibe-hist-switch[aria-checked="true"] i::after { left: 14px; }
-		.vibe-hist-pane { position: relative; padding-right: 316px; }
+		.vibe-hist-pane { position: relative; padding-right: 340px; }
 		/* the narrower table: "Billed as" and Description give way, so Rate and Amount stay whole */
 		.vibe-hist-pane [data-fieldname="items"] .data-row > :is([data-fieldname="custom_billed_as"], [data-fieldname="custom_line_description"]) { flex: 1 1 70px !important; width: 70px !important; min-width: 0; }
 		.vibe-hist-pane [data-fieldname="items"] .data-row > [data-fieldname="qty"] { flex: 1 1 64px !important; width: 64px !important; }
 		.vibe-hist-pane [data-fieldname="items"] .data-row > :is([data-fieldname="rate"], [data-fieldname="amount"]) { flex: 1 1 112px !important; width: 112px !important; }
-		.vibe-hist-col { position: absolute; top: 0; right: 0; bottom: 0; width: 316px; padding: 12px 12px 12px 0; pointer-events: none; }
-		.vibe-hist-box { position: sticky; top: 102px; max-height: calc(100vh - 118px); overflow-y: auto; outline: none; pointer-events: auto;
-			padding: 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--fg-color, var(--card-bg));
-			color: var(--text-color); font-size: 12px; line-height: 1.35; }
+		.vibe-hist-col { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; padding: 12px 12px 12px 0; pointer-events: none; }
+		.vibe-hist-box { position: sticky; top: 102px; height: calc(100vh - 118px); min-height: 320px; display: flex; flex-direction: column; gap: 14px;
+			outline: none; pointer-events: auto; color: var(--text-color); font-size: 12px; line-height: 1.35; }
 		.vibe-hist-box[hidden] { display: none; }
+		/* one window each, half the height, always the same size, so nothing moves from line to line */
+		.vibe-hist-win { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+			border: 1px solid #3a6ea5; border-radius: 8px; background: var(--fg-color, var(--card-bg)); }
+		.vibe-hist-title { flex: none; padding: 6px 10px; background: #3a6ea5; color: #fff; font-weight: 600; }
+		.vibe-hist-title div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.vibe-hist-title small { display: block; font-size: 11.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.vibe-hist-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 		@media (min-width: 1480px) {
-			.vibe-hist-pane { padding-right: 366px; }
-			.vibe-hist-col { width: 366px; padding-right: 16px; }
+			.vibe-hist-pane { padding-right: 396px; }
+			.vibe-hist-col { width: 396px; padding-right: 16px; }
 		}
-		.vibe-hist-col.under { position: static; width: auto; height: 300px; padding: 10px 0 0; }
-		.vibe-hist-col.under .vibe-hist-box { position: static; max-height: 290px; }
-		.vibe-hist-name { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
-		.vibe-hist-title { margin: 12px 0 3px; font-weight: 600; color: var(--text-color); overflow-wrap: anywhere; }
-		.vibe-hist-box table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-		.vibe-hist-box th { padding: 3px 0; font-size: 11px; font-weight: 400; text-align: left; color: var(--text-muted); }
-		.vibe-hist-box td { padding: 4px 0; vertical-align: top; border-top: 1px solid var(--border-color); }
-		.vibe-hist-box th + th, .vibe-hist-box td + td { padding-left: 8px; }
-		.vibe-hist-box .n { text-align: right; white-space: nowrap; }
-		.vibe-hist-box .d { white-space: nowrap; color: var(--text-muted); width: 1%; }
+		.vibe-hist-col.under { position: static; width: auto; height: 270px; padding: 10px 0 0; }
+		.vibe-hist-col.under .vibe-hist-box { position: static; height: 260px; min-height: 0; flex-direction: row; }
+		.vibe-hist-box table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+		.vibe-hist-box :is(th, td) { padding: 5px 5px; vertical-align: top; text-align: left; border-bottom: 1px solid var(--border-color); border-right: 1px solid var(--border-color); }
+		.vibe-hist-box :is(th, td):last-child { border-right: 0; }
+		.vibe-hist-box th { position: sticky; top: 0; font-weight: 600; white-space: nowrap; color: var(--text-color); background: var(--subtle-fg, var(--control-bg)); }
+		.vibe-hist-box tbody tr:nth-child(even) td { background: var(--subtle-accent, transparent); }
+		.vibe-hist-box :is(th, td).n { text-align: right; white-space: nowrap; }
+		.vibe-hist-box .d { white-space: nowrap; width: 1%; }
 		.vibe-hist-box .c { overflow-wrap: anywhere; }
-		.vibe-hist-box .c small { display: block; font-size: 11px; color: var(--text-muted); }
 		.vibe-hist-box td.r { font-weight: 600; }
-		.vibe-hist-quiet { color: var(--text-muted); padding: 2px 0; }
+		.vibe-hist-quiet { color: var(--text-muted); padding: 10px; }
 	`;
 	document.head.appendChild(css);
 
@@ -110,11 +114,11 @@
 		const line = (r) => {
 			const qty = format_number(r.qty, null, flt(r.qty) % 1 ? 2 : 0) + (uoms.length > 1 && r.uom ? ` ${r.uom}` : "");
 			const date = esc(frappe.datetime.str_to_user(r.date));
-			return `<tr title="${esc(r.name)}">${others ? `<td class="c">${esc(r.customer)}<small>${date}</small></td>` : `<td class="d">${date}</td>`}
-				<td class="n">${esc(qty)}</td><td class="n r">${esc(format_currency(r.rate, currency))}</td></tr>`;
+			return `<tr title="${esc(r.name)}"><td class="d">${date}</td>${others ? `<td class="c">${esc(r.customer)}</td>` : ""}
+				<td class="n">${esc(qty)}</td><td class="n r">${esc(format_currency(r.rate, currency))}</td>${others ? "" : `<td class="n">${esc(format_currency(flt(r.qty) * flt(r.rate), currency))}</td>`}</tr>`;
 		};
-		return `<table><thead><tr><th>${others ? __("Customer") : __("Date")}</th>
-			<th class="n">${__("Qty")}${head}</th><th class="n">${__("Rate")}</th></tr></thead><tbody>${rows.map(line).join("")}</tbody></table>`;
+		return `<table><thead><tr><th>${__("Date")}</th>${others ? `<th>${__("Customer")}</th>` : ""}
+			<th class="n">${__("Qty")}${head}</th><th class="n">${__("Rate")}</th>${others ? "" : `<th class="n">${__("Amount")}</th>`}</tr></thead><tbody>${rows.map(line).join("")}</tbody></table>`;
 	};
 
 	// the item line the cursor is on
@@ -127,15 +131,17 @@
 	const content = (frm, name) => {
 		const row = name && (frm.doc.items || []).find((r) => r.name === name);
 		if (!row || !row.item_code) return "";
-		const title = (t) => `<div class="vibe-hist-title">${t}</div>`;
-		const quiet = (t) => `<div class="vibe-hist-quiet">${t}</div>`;
 		// not row.item_name: just after a pick that is still the item before
-		const top = `<div class="vibe-hist-name">${esc(frappe.utils.get_link_title("Item", row.item_code) || row.item_code)}</div>`;
-		if (!frm.doc.customer) return top + quiet(__("Pick the customer to see the sales history."));
-		const c = cache[keyOf(frm, row.item_code)];
-		if (!c || c.state === "loading") return top + quiet(__("Loading..."));
-		if (c.state === "failed") return top + quiet(__("Could not load the sales history. It is tried again on the next line."));
-		return top + title(__("Sold to {0}", [esc(frm.doc.customer_name || frm.doc.customer)])) + c.mine + title(__("Sold to other customers")) + c.others;
+		const item = esc(frappe.utils.get_link_title("Item", row.item_code) || row.item_code);
+		const win = (title, body) => `<div class="vibe-hist-win"><div class="vibe-hist-title"><div>${title}</div><small>${item}</small></div><div class="vibe-hist-body">${body}</div></div>`;
+		const quiet = (t) => `<div class="vibe-hist-quiet">${t}</div>`;
+		const c = frm.doc.customer && cache[keyOf(frm, row.item_code)];
+		let wait = "";
+		if (!frm.doc.customer) wait = quiet(__("Pick the customer to see the sales history."));
+		else if (!c || c.state === "loading") wait = quiet(__("Loading..."));
+		else if (c.state === "failed") wait = quiet(__("Could not load the sales history. It is tried again on the next line."));
+		const who = frm.doc.customer ? __("Sold to {0}", [esc(frm.doc.customer_name || frm.doc.customer)]) : __("Sold to this customer");
+		return win(who, wait || c.mine) + win(__("Sold to other customers"), wait || c.others);
 	};
 
 	const draw = () => {
@@ -145,10 +151,7 @@
 		const html = content(frm, currentRow(frm));
 		if (html === ui.shown) return;
 		ui.shown = html;
-		if (html) {
-			ui.box.innerHTML = html;
-			ui.box.scrollTop = 0;
-		}
+		if (html) ui.box.innerHTML = html;
 		ui.box.hidden = !html;
 	};
 
