@@ -1,6 +1,6 @@
 // "Sales history" switch on Sales Order and Sales Invoice. When it is on and the cursor is on an item line, two
 // windows on the right show what that item was sold for before: to this customer (top) and to other customers (bottom).
-// Off by default; it stays as set from bill to bill until the page is loaded again.
+// The line is the one the cursor is on, or the one the mouse is over. Off by default; it stays as set from bill to bill until the page is loaded again.
 // The numbers are asked for ahead (whole bill at once, and the item highlighted in the search list), so moving to another
 // line only reads memory and draws at once.
 (() => {
@@ -17,42 +17,56 @@
 			padding: 3px 0 3px 6px; border: 0; background: none; font-size: 13px; color: var(--text-muted); cursor: pointer; }
 		.vibe-hist-switch i { width: 28px; height: 16px; border-radius: 8px; background: var(--gray-400, #b8bec6); position: relative; transition: background .12s; }
 		.vibe-hist-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
-			background: #fff; transition: left .12s; }
+			background: var(--fg-color, #fff); transition: left .12s; }
 		.vibe-hist-switch[aria-checked="true"] { color: var(--text-color); }
-		.vibe-hist-switch[aria-checked="true"] i { background: #3a6ea5; }
+		.vibe-hist-switch[aria-checked="true"] i { background: var(--text-color); }
 		.vibe-hist-switch[aria-checked="true"] i::after { left: 14px; }
 		.vibe-hist-pane { position: relative; padding-right: 340px; }
+		/* a saved bill has a sidebar there (Assign, Tags...): the windows take its place while the switch is on */
+		.vibe-hist-on .layout-side-section { display: none !important; }
 		/* the narrower table: "Billed as" and Description give way, so Rate and Amount stay whole */
 		.vibe-hist-pane [data-fieldname="items"] .data-row > :is([data-fieldname="custom_billed_as"], [data-fieldname="custom_line_description"]) { flex: 1 1 70px !important; width: 70px !important; min-width: 0; }
 		.vibe-hist-pane [data-fieldname="items"] .data-row > [data-fieldname="qty"] { flex: 1 1 64px !important; width: 64px !important; }
 		.vibe-hist-pane [data-fieldname="items"] .data-row > :is([data-fieldname="rate"], [data-fieldname="amount"]) { flex: 1 1 112px !important; width: 112px !important; }
 		.vibe-hist-col { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; padding: 12px 12px 12px 0; pointer-events: none; }
-		.vibe-hist-box { position: sticky; top: 102px; height: calc(100vh - 118px); min-height: 320px; display: flex; flex-direction: column; gap: 14px;
-			outline: none; pointer-events: auto; color: var(--text-color); font-size: 12px; line-height: 1.35; }
+		.vibe-hist-box { position: sticky; top: 102px; height: calc(100vh - 118px); min-height: 320px; display: flex; flex-direction: column; gap: 12px;
+			outline: none; pointer-events: auto; color: var(--text-color); font-size: 12.5px; line-height: 1.3; letter-spacing: 0; }
 		.vibe-hist-box[hidden] { display: none; }
 		/* one window each, half the height, always the same size, so nothing moves from line to line */
 		.vibe-hist-win { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-			border: 1px solid #3a6ea5; border-radius: 8px; background: var(--fg-color, var(--card-bg)); }
-		.vibe-hist-title { flex: none; padding: 6px 10px; background: #3a6ea5; color: #fff; font-weight: 600; }
-		.vibe-hist-title div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.vibe-hist-title small { display: block; font-size: 11.5px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.vibe-hist-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+			border: 1px solid var(--border-color); border-radius: 10px; background: var(--fg-color, var(--card-bg)); }
+		.vibe-hist-title { flex: none; padding: 10px 12px 9px; font-size: 13px; font-weight: 600; }
+		.vibe-hist-title > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.vibe-hist-title small { margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+		.vibe-hist-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 		@media (min-width: 1480px) {
 			.vibe-hist-pane { padding-right: 396px; }
 			.vibe-hist-col { width: 396px; padding-right: 16px; }
 		}
+		@media (min-width: 1700px) {
+			.vibe-hist-pane { padding-right: 456px; }
+			.vibe-hist-col { width: 456px; }
+		}
 		.vibe-hist-col.under { position: static; width: auto; height: 270px; padding: 10px 0 0; }
 		.vibe-hist-col.under .vibe-hist-box { position: static; height: 260px; min-height: 0; flex-direction: row; }
-		.vibe-hist-box table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-		.vibe-hist-box :is(th, td) { padding: 5px 5px; vertical-align: top; text-align: left; border-bottom: 1px solid var(--border-color); border-right: 1px solid var(--border-color); }
-		.vibe-hist-box :is(th, td):last-child { border-right: 0; }
-		.vibe-hist-box th { position: sticky; top: 0; font-weight: 600; white-space: nowrap; color: var(--text-color); background: var(--subtle-fg, var(--control-bg)); }
-		.vibe-hist-box tbody tr:nth-child(even) td { background: var(--subtle-accent, transparent); }
-		.vibe-hist-box :is(th, td).n { text-align: right; white-space: nowrap; }
-		.vibe-hist-box .d { white-space: nowrap; width: 1%; }
-		.vibe-hist-box .c { overflow-wrap: anywhere; }
+		/* a ledger page: ink rules above and below the headings, hairlines for rows and columns */
+		.vibe-hist-box table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+		.vibe-hist-box :is(th, td) { height: 28px; padding: 4px 7px; vertical-align: middle; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+			border-bottom: 1px solid var(--border-color); border-left: 1px solid var(--border-color); }
+		.vibe-hist-box :is(th, td):first-child { border-left: 0; padding-left: 12px; }
+		.vibe-hist-box :is(th, td):last-child { padding-right: 12px; }
+		.vibe-hist-box th { position: sticky; top: 0; font-size: 11.5px; font-weight: 500; color: var(--text-muted); background: var(--fg-color, var(--card-bg));
+			border-top: 1px solid var(--text-color); border-bottom-color: var(--text-color); }
+		.vibe-hist-box :is(th, td).n { text-align: right; }
+		.vibe-hist-box .d { width: 80px; }
+		.vibe-hist-box .q { width: 62px; }
+		.vibe-hist-box .r { width: 84px; }
+		/* a long customer name takes a second line instead of being cut */
+		.vibe-hist-box .c { white-space: normal; }
+		.vibe-hist-box .c div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+		.vibe-hist-box td.d { color: var(--text-muted); }
 		.vibe-hist-box td.r { font-weight: 600; }
-		.vibe-hist-quiet { color: var(--text-muted); padding: 10px; }
+		.vibe-hist-quiet { padding: 10px 12px; color: var(--text-muted); border-top: 1px solid var(--text-color); }
 	`;
 	document.head.appendChild(css);
 
@@ -62,6 +76,11 @@
 	let openDoc = ""; // the document the cache belongs to
 	let lastRow = null; // the line the cursor was on last
 	let clicked = null; // a submitted bill has no boxes to put the cursor in: the line clicked instead
+
+	let hover = null; // the line the mouse is over: it goes before the line with the cursor
+	let mouse = { x: -1, y: -1 }; // where the mouse was last
+	let rest = null; // where the mouse stood when the cursor moved to a line: a nudge from there does not count
+	let leaving = null; // timer: the mouse has left the lines
 
 	const esc = (t) => frappe.utils.escape_html(String(t == null ? "" : t));
 	const form = () => (window.cur_frm && FORMS.includes(cur_frm.doctype) && cur_frm.fields_dict.items ? cur_frm : null);
@@ -108,17 +127,18 @@
 	const table = (rows, company, others) => {
 		if (!rows || !rows.length) return `<div class="vibe-hist-quiet">${__("Not sold before")}</div>`;
 		const currency = (frappe.get_doc(":Company", company) || {}).default_currency || frappe.boot.sysdefaults.currency;
-		// one unit for all: it goes in the heading; mixed units: beside each quantity, as the rates are not alike
+		// the currency and the unit go in the headings, so the columns hold only numbers. Mixed units: beside each quantity
+		const sign = esc(get_currency_symbol(currency) || currency);
 		const uoms = [...new Set(rows.map((r) => r.uom || ""))];
-		const head = uoms.length === 1 && uoms[0] ? ` (${esc(uoms[0])})` : "";
+		const unit = uoms.length === 1 && uoms[0] ? ` ${esc(uoms[0])}` : "";
+		const money = (v) => esc(format_number(v, get_number_format(currency), 2));
 		const line = (r) => {
-			const qty = format_number(r.qty, null, flt(r.qty) % 1 ? 2 : 0) + (uoms.length > 1 && r.uom ? ` ${r.uom}` : "");
-			const date = esc(frappe.datetime.str_to_user(r.date));
-			return `<tr title="${esc(r.name)}"><td class="d">${date}</td>${others ? `<td class="c">${esc(r.customer)}</td>` : ""}
-				<td class="n">${esc(qty)}</td><td class="n r">${esc(format_currency(r.rate, currency))}</td>${others ? "" : `<td class="n">${esc(format_currency(flt(r.qty) * flt(r.rate), currency))}</td>`}</tr>`;
+			const qty = esc(format_number(r.qty, null, flt(r.qty) % 1 ? 2 : 0) + (uoms.length > 1 && r.uom ? ` ${r.uom}` : ""));
+			return `<tr title="${esc(r.name)}"><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${others ? `<td class="c" title="${esc(r.customer)}"><div>${esc(r.customer)}</div></td>` : ""}
+				<td class="n q">${qty}</td><td class="n r">${money(r.rate)}</td>${others ? "" : `<td class="n">${money(flt(r.qty) * flt(r.rate))}</td>`}</tr>`;
 		};
-		return `<table><thead><tr><th>${__("Date")}</th>${others ? `<th>${__("Customer")}</th>` : ""}
-			<th class="n">${__("Qty")}${head}</th><th class="n">${__("Rate")}</th>${others ? "" : `<th class="n">${__("Amount")}</th>`}</tr></thead><tbody>${rows.map(line).join("")}</tbody></table>`;
+		return `<table><thead><tr><th class="d">${__("Date")}</th>${others ? `<th>${__("Customer")}</th>` : ""}
+			<th class="n q">${__("Qty")}${unit}</th><th class="n r">${__("Rate")} ${sign}</th>${others ? "" : `<th class="n">${__("Amount")} ${sign}</th>`}</tr></thead><tbody>${rows.map(line).join("")}</tbody></table>`;
 	};
 
 	// the item line the cursor is on
@@ -126,14 +146,14 @@
 		const row = el && el.closest && el.closest(".grid-row[data-name]");
 		return row && $(frm.fields_dict.items.wrapper)[0].contains(row) ? row.getAttribute("data-name") : null;
 	};
-	const currentRow = (frm) => rowOf(frm, document.activeElement) || (locked(frm) ? clicked : null);
+	const currentRow = (frm) => hover || rowOf(frm, document.activeElement) || (locked(frm) ? clicked : null);
 
 	const content = (frm, name) => {
 		const row = name && (frm.doc.items || []).find((r) => r.name === name);
 		if (!row || !row.item_code) return "";
 		// not row.item_name: just after a pick that is still the item before
 		const item = esc(frappe.utils.get_link_title("Item", row.item_code) || row.item_code);
-		const win = (title, body) => `<div class="vibe-hist-win"><div class="vibe-hist-title"><div>${title}</div><small>${item}</small></div><div class="vibe-hist-body">${body}</div></div>`;
+		const win = (title, body) => `<div class="vibe-hist-win"><div class="vibe-hist-title"><span>${title}</span><small>${item}</small></div><div class="vibe-hist-body">${body}</div></div>`;
 		const quiet = (t) => `<div class="vibe-hist-quiet">${t}</div>`;
 		const c = frm.doc.customer && cache[keyOf(frm, row.item_code)];
 		let wait = "";
@@ -193,6 +213,7 @@
 		}
 		btn.setAttribute("aria-checked", String(on));
 		pane.classList.toggle("vibe-hist-pane", on && !under);
+		$(frm.wrapper)[0].classList.toggle("vibe-hist-on", on && !under);
 		col.classList.toggle("under", under);
 		if (!on) {
 			col.remove();
@@ -212,6 +233,10 @@
 		if (name || !$(frm.fields_dict.items.wrapper)[0].contains(e.target)) clicked = name;
 		if (name && name !== lastRow) needAll(frm, true); // also lines added since, and a failed call once more
 		lastRow = name;
+		if (name) { // the cursor moved by key or click: that line shows, wherever the mouse is resting
+			hover = null;
+			rest = { ...mouse };
+		}
 		draw();
 	}, true);
 	// redrawing the table drops the cursor for a moment: hide only if it has not come back
@@ -225,6 +250,25 @@
 		clicked = name;
 		draw();
 	}, true);
+	const unhover = () => { clearTimeout(leaving); leaving = hover = null; draw(); };
+	document.addEventListener("mousemove", (e) => {
+		const frm = on && form();
+		// the browser also reports a move when the page scrolls under a mouse that stands still
+		if (!frm || !frm.vibe_hist || (e.clientX === mouse.x && e.clientY === mouse.y)) return;
+		mouse = { x: e.clientX, y: e.clientY };
+		if (rest && Math.hypot(mouse.x - rest.x, mouse.y - rest.y) < 10) return;
+		rest = null;
+		const name = rowOf(frm, e.target);
+		if (name || frm.vibe_hist.box.contains(e.target)) {
+			clearTimeout(leaving);
+			leaving = null;
+			if (!name || name === hover) return;
+			hover = name;
+			needAll(frm, true);
+			draw();
+		} else if (hover && !leaving) leaving = setTimeout(unhover, 400); // time to reach the windows and scroll them
+	}, { capture: true, passive: true });
+	document.documentElement.addEventListener("mouseleave", () => hover && unhover());
 	// the item highlighted in the search list: asked for before it is picked
 	let soon = null;
 	document.addEventListener("awesomplete-highlight", (e) => {
@@ -244,7 +288,7 @@
 			if (id !== openDoc) {
 				forget();
 				openDoc = id;
-				clicked = lastRow = null;
+				clicked = lastRow = hover = null;
 			}
 			layout(frm);
 			changed(frm);
@@ -269,5 +313,5 @@
 	$(document).on("rename", (e, dt, from, to) => {
 		if (openDoc === `${dt}|${from}`) openDoc = `${dt}|${to}`;
 	});
-	frappe.router && frappe.router.on("change", () => { clicked = null; if (on) check(); });
+	frappe.router && frappe.router.on("change", () => { clicked = hover = null; if (on) check(); });
 })();
