@@ -66,6 +66,7 @@
 		.vibe-hist-box .c div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 		.vibe-hist-box td.d { color: var(--text-muted); }
 		.vibe-hist-box td.r { font-weight: 600; }
+		.vibe-hist-box .draft td.r { font-weight: 400; } /* a draft's rate is not final yet */
 		.vibe-hist-quiet { padding: 10px 12px; color: var(--text-muted); border-top: 1px solid var(--text-color); }
 	`;
 	document.head.appendChild(css);
@@ -134,7 +135,7 @@
 		const money = (v) => esc(format_number(v, get_number_format(currency), 2));
 		const line = (r) => {
 			const qty = esc(format_number(r.qty, null, flt(r.qty) % 1 ? 2 : 0) + (uoms.length > 1 && r.uom ? ` ${r.uom}` : ""));
-			return `<tr title="${esc(r.name)}"><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${others ? `<td class="c" title="${esc(r.customer)}"><div>${esc(r.customer)}</div></td>` : ""}
+			return `<tr title="${esc(r.name)}${r.draft ? ` (${__("Draft")})` : ""}"${r.draft ? ` class="draft"` : ""}><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${others ? `<td class="c" title="${esc(r.customer)}"><div>${esc(r.customer)}</div></td>` : ""}
 				<td class="n q">${qty}</td><td class="n r">${money(r.rate)}</td>${others ? "" : `<td class="n">${money(flt(r.qty) * flt(r.rate))}</td>`}</tr>`;
 		};
 		return `<table><thead><tr><th class="d">${__("Date")}</th>${others ? `<th>${__("Customer")}</th>` : ""}

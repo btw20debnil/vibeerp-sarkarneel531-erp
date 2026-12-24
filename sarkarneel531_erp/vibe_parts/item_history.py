@@ -1,7 +1,7 @@
 """What an item was sold for before, for the side panel on the Sales Order and Sales Invoice screens.
 
 For each item asked for: the last sales to this customer, and below them the last sales to other customers. Counts the
-company's submitted Sales Invoices (returns and free items left out). A login sees only the invoices it could open from
+company's Sales Invoices, drafts too and marked as such (cancelled ones, returns and free items left out). A login sees only the invoices it could open from
 its own Sales Invoice list, because the rows show customers' names and rates."""
 
 import frappe
@@ -13,7 +13,7 @@ POPULAR = 1000  # an item with more lines than this is looked up from the newest
 RECENT = 1500  # how many invoices back that goes before reading all the item's lines instead
 
 INV = "`tabSales Invoice`"
-FIELDS = f"l.item_code, l.qty, l.uom, l.rate, {INV}.name, {INV}.posting_date, {INV}.customer_name"
+FIELDS = f"l.item_code, l.qty, l.uom, l.rate, {INV}.name, {INV}.docstatus, {INV}.posting_date, {INV}.customer_name"
 NEWEST = f"{INV}.posting_date desc, {INV}.posting_time desc, {INV}.creation desc, l.idx"
 
 
@@ -30,7 +30,7 @@ def history(company: str, customer: str | None = None, items: str | list | None 
     # the same rules as the Sales Invoice list; its % signs come back already doubled
     allowed = build_match_conditions("Sales Invoice")
     where = f"""l.parenttype = 'Sales Invoice' and l.is_free_item = 0 and {INV}.company = %(company)s
-        and {INV}.docstatus = 1 and {INV}.is_return = 0 and {INV}.name != %(exclude)s"""
+        and {INV}.docstatus < 2 and {INV}.is_return = 0 and {INV}.name != %(exclude)s"""
     if allowed:
         where += f" and ({allowed})"
     args = {"company": company, "customer": customer or "", "exclude": exclude or ""}
@@ -60,7 +60,7 @@ def _fill(entry, mine, others):
 
 
 def _row(r):
-    return {"date": str(r.posting_date), "qty": r.qty, "uom": r.uom, "rate": r.rate, "name": r.name}
+    return {"date": str(r.posting_date), "qty": r.qty, "uom": r.uom, "rate": r.rate, "name": r.name, "draft": int(r.docstatus == 0)}
 
 
 def _popular(codes):
