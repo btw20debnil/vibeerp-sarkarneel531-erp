@@ -84,6 +84,8 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_item_list_look.js",
     "/assets/sarkarneel531_erp/js/vibe_item_type_guard.js",
     "/assets/sarkarneel531_erp/js/vibe_customer_card.js",
+    # Sales Order and Sales Invoice: the "Sales history" switch and its panel (past sales of the item the cursor is on)
+    "/assets/sarkarneel531_erp/js/vibe_item_history.js",
     "/assets/sarkarneel531_erp/js/vibe_journal_ledger.js",
     # the item line being typed stays at one level on screen and the page moves under it (Tally style)
     "/assets/sarkarneel531_erp/js/vibe_keep_line_level.js",
