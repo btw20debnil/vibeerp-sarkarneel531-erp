@@ -1,6 +1,6 @@
 // "Sales history" switch on Sales Order and Sales Invoice. When it is on and the cursor is on an item line, three
 // windows on the right show the item's last 5 purchases (only for people who may see buying prices), and what it was sold
-// for before: the last 5 to this customer, and to other customers.
+// for before: the last 5 to this customer, and the last 20 to other customers.
 // The line is the one the cursor is on, or the one the mouse is over. Off by default; it stays as set from bill to bill until the page is loaded again.
 // The numbers are asked for ahead (whole bill at once, and the item highlighted in the search list), so moving to another
 // line only reads memory and draws at once.
@@ -30,16 +30,16 @@
 		.vibe-hist-pane [data-fieldname="items"] .data-row > [data-fieldname="qty"] { flex: 1 1 64px !important; width: 64px !important; }
 		.vibe-hist-pane [data-fieldname="items"] .data-row > :is([data-fieldname="rate"], [data-fieldname="amount"]) { flex: 1 1 112px !important; width: 112px !important; }
 		.vibe-hist-col { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; padding: 12px 12px 12px 0; pointer-events: none; }
-		.vibe-hist-box { position: sticky; top: 102px; height: calc(100vh - 118px); min-height: 320px; display: flex; flex-direction: column; gap: 12px;
+		.vibe-hist-box { position: sticky; top: 102px; height: calc(100vh - 118px); min-height: 320px; display: flex; flex-direction: column; gap: 6px;
 			outline: none; pointer-events: auto; color: var(--text-color); font-size: 12.5px; line-height: 1.3; letter-spacing: 0; }
 		.vibe-hist-box[hidden] { display: none; }
-		/* the windows keep the same size, so nothing moves from line to line. The middle one has no names, so it needs less */
-		.vibe-hist-win { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+		.vibe-hist-item { flex: none; margin-bottom: -1px; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		/* always the same size, so nothing moves from line to line: purchases and this customer take
+		   just their 5 rows, other customers have the rest and scroll */
+		.vibe-hist-win { flex: 0 0 177px; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
 			border: 1px solid var(--border-color); border-radius: 10px; background: var(--fg-color, var(--card-bg)); }
-		.vibe-hist-win.mine { flex: 0 0 204px; }
-		.vibe-hist-title { flex: none; padding: 7px 12px 6px; font-size: 13px; font-weight: 600; }
-		.vibe-hist-title > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.vibe-hist-title small { margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+		.vibe-hist-win.others { flex: 1 1 0; }
+		.vibe-hist-title { flex: none; height: 30px; padding: 0 12px; font-size: 12.5px; font-weight: 600; line-height: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 		.vibe-hist-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 		@media (min-width: 1480px) {
 			.vibe-hist-pane { padding-right: 396px; }
@@ -51,11 +51,12 @@
 		}
 		.vibe-hist-col.under { position: static; width: auto; height: auto; padding: 10px 0 0; }
 		.vibe-hist-col.under .vibe-hist-box { position: static; height: auto; min-height: 0; flex-flow: row wrap; }
-		.vibe-hist-col.under .vibe-hist-win { flex: 1 1 40%; height: 250px; }
-		.vibe-hist-col.under .vibe-hist-win.bought { flex: 1 0 100%; height: 204px; }
+		.vibe-hist-col.under .vibe-hist-item { flex: 1 0 100%; }
+		.vibe-hist-col.under .vibe-hist-win { flex: 1 1 40%; height: 177px; }
+		.vibe-hist-col.under .vibe-hist-win.others { flex: 1 0 100%; height: 298px; }
 		/* a ledger page: ink rules above and below the headings, hairlines for rows and columns */
 		.vibe-hist-box table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-		.vibe-hist-box :is(th, td) { height: 26px; padding: 3px 7px; vertical-align: middle; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+		.vibe-hist-box :is(th, td) { height: 24px; padding: 2px 7px; vertical-align: middle; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 			border-bottom: 1px solid var(--border-color); border-left: 1px solid var(--border-color); }
 		.vibe-hist-box :is(th, td):first-child { border-left: 0; padding-left: 12px; }
 		.vibe-hist-box :is(th, td):last-child { padding-right: 12px; }
@@ -65,17 +66,17 @@
 		.vibe-hist-box .d { width: 80px; }
 		.vibe-hist-box .q { width: 62px; }
 		.vibe-hist-box .r { width: 84px; }
-		/* a long customer name takes a second line instead of being cut */
-		.vibe-hist-box .c { white-space: normal; }
-		.vibe-hist-box .c div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-		/* a low screen: names on one line (whole on mouse-over), so all 5 rows show */
-		@media (max-height: 850px) {
-			.vibe-hist-col:not(.under) .c div { display: block; text-overflow: ellipsis; white-space: nowrap; }
-			.vibe-hist-col:not(.under) .r { width: 76px; }
+		@media (max-height: 850px) { /* a low screen: tighter, so 5, 5 and at least 10 rows still show */
+			.vibe-hist-col:not(.under) .vibe-hist-win:not(.others) { flex-basis: 162px; }
+			.vibe-hist-col:not(.under) .vibe-hist-title { height: 27px; line-height: 27px; }
+			.vibe-hist-col:not(.under) :is(th, td) { height: 22px; padding-top: 1px; padding-bottom: 1px; }
 		}
 		.vibe-hist-box td.d { color: var(--text-muted); }
 		.vibe-hist-box td.r { font-weight: 600; }
 		.vibe-hist-box .draft td.r { font-weight: 400; } /* a draft's rate is not final yet */
+		/* what it cost: the one colour in the panel, so it is never taken for a selling rate */
+		.vibe-hist-win.bought td.r { color: #b3261e; }
+		[data-theme="dark"] .vibe-hist-win.bought td.r { color: #f28b82; }
 		.vibe-hist-quiet { padding: 10px 12px; color: var(--text-muted); border-top: 1px solid var(--text-color); }
 	`;
 	document.head.appendChild(css);
@@ -149,7 +150,7 @@
 		const money = (v) => esc(format_number(v, get_number_format(currency), 2));
 		const line = (r) => {
 			const qty = esc(format_number(r.qty, null, flt(r.qty) % 1 ? 2 : 0) + (uoms.length > 1 && r.uom ? ` ${r.uom}` : ""));
-			return `<tr title="${esc(r.name)}${r.draft ? ` (${__("Draft")})` : ""}"${r.draft ? ` class="draft"` : ""}><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${party ? `<td class="c" title="${esc(r[party])}"><div>${esc(r[party])}</div></td>` : ""}
+			return `<tr title="${esc(r.name)}${r.draft ? ` (${__("Draft")})` : ""}"${r.draft ? ` class="draft"` : ""}><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${party ? `<td class="c" title="${esc(r[party])}">${esc(r[party])}</td>` : ""}
 				<td class="n q">${qty}</td><td class="n r">${money(r.rate)}</td>${party ? "" : `<td class="n">${money(flt(r.qty) * flt(r.rate))}</td>`}</tr>`;
 		};
 		return `<table><thead><tr><th class="d">${__("Date")}</th>${party ? `<th>${party === "supplier" ? __("Supplier") : __("Customer")}</th>` : ""}
@@ -168,7 +169,7 @@
 		if (!row || !row.item_code) return "";
 		// not row.item_name: just after a pick that is still the item before
 		const item = esc(frappe.utils.get_link_title("Item", row.item_code) || row.item_code);
-		const win = (title, body, kind = "") => `<div class="vibe-hist-win ${kind}"><div class="vibe-hist-title"><span>${title}</span><small>${item}</small></div><div class="vibe-hist-body">${body}</div></div>`;
+		const win = (title, body, kind = "") => `<div class="vibe-hist-win ${kind}"><div class="vibe-hist-title" title="${title}">${title}</div><div class="vibe-hist-body">${body}</div></div>`;
 		const quiet = (t) => `<div class="vibe-hist-quiet">${t}</div>`;
 		const c = cache[keyOf(frm, row.item_code)];
 		let wait = "";
@@ -177,8 +178,8 @@
 		else costs = !!c.bought;
 		const pick = frm.doc.customer ? "" : quiet(__("Pick the customer to see the sales history."));
 		const who = frm.doc.customer ? __("Sold to {0}", [esc(frm.doc.customer_name || frm.doc.customer)]) : __("Sold to this customer");
-		return (costs ? win(__("Purchased from"), wait || c.bought, "bought") : "")
-			+ win(who, pick || wait || c.mine, "mine") + win(__("Sold to other customers"), pick || wait || c.others);
+		return `<div class="vibe-hist-item" title="${item}">${item}</div>` + (costs ? win(__("Purchased from"), wait || c.bought, "bought") : "")
+			+ win(who, pick || wait || c.mine, "mine") + win(__("Sold to other customers"), pick || wait || c.others, "others");
 	};
 
 	const draw = () => {

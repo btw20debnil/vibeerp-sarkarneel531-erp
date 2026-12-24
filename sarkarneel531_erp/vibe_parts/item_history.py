@@ -11,6 +11,7 @@ from frappe.desk.reportview import build_match_conditions
 from sarkarneel531_erp.vibe_parts.cost_guard import sees_costs
 
 ROWS = 5
+OTHERS = 20  # sales to other customers
 MAX_ITEMS = 60
 POPULAR = 1000  # an item with more lines than this is looked up from the newest invoices back
 RECENT = 1500  # how many invoices back that goes before reading all the item's lines instead
@@ -151,7 +152,7 @@ def _from_lines(codes, where, args):
             ) r
             join `tabSales Invoice Item` l on l.name = r.line
             join {INV} on {INV}.name = r.invoice
-            where r.place <= {ROWS}
+            where r.place <= if(r.mine, {ROWS}, {OTHERS})
             order by r.place""",
         {**args, "items": codes},
         as_dict=True,
@@ -162,22 +163,22 @@ def _from_newest(code, where, args):
     """(mine, others) of a popular item, read from the newest invoices back; None when the recent ones are not enough."""
     since = frappe.db.sql(f"select posting_date from {INV} order by posting_date desc limit 1 offset {RECENT}")
     since = since[0][0] if since else "1900-01-01"
-    others = _walk(code, "posting_date", f"{where} and {INV}.customer != %(customer)s", {**args, "since": since})
-    if len(others) < ROWS:
+    others = _walk(code, "posting_date", f"{where} and {INV}.customer != %(customer)s", {**args, "since": since}, OTHERS)
+    if len(others) < OTHERS:
         return None
     mine = []
     if args["customer"]:
-        mine = _walk(code, "customer", f"{where} and {INV}.customer = %(customer)s", {**args, "since": "1900-01-01"})
+        mine = _walk(code, "customer", f"{where} and {INV}.customer = %(customer)s", {**args, "since": "1900-01-01"}, ROWS)
     return mine, others
 
 
-def _walk(code, index, where, args):
+def _walk(code, index, where, args, limit):
     def read(fields, order, since):
         return frappe.db.sql(
             f"""select {fields} from {INV} force index ({index})
                 straight_join `tabSales Invoice Item` l force index (parent) on l.parent = {INV}.name
                 where l.item_code = %(item)s and {INV}.posting_date >= %(since)s and {where}
-                order by {order} limit {ROWS}""",
+                order by {order} limit {limit}""",
             {**args, "item": code, "since": since},
             as_dict=True,
         )
