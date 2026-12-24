@@ -81,6 +81,8 @@ app_include_js = _vp_add(
     "/assets/sarkarneel531_erp/js/vibe_auto_refresh.js",
     # the Item box on every document searches 80 ms after the last key (Frappe waits 500 ms); Tab picks the highlighted item
     "/assets/sarkarneel531_erp/js/vibe_fast_item_search.js",
+    # an empty Item box (every item) opens at once: the list is drawn as it is scrolled
+    "/assets/sarkarneel531_erp/js/vibe_item_list_fast.js",
     "/assets/sarkarneel531_erp/js/vibe_item_list_look.js",
     "/assets/sarkarneel531_erp/js/vibe_item_type_guard.js",
     "/assets/sarkarneel531_erp/js/vibe_customer_card.js",
