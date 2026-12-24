@@ -1,5 +1,6 @@
-// "Sales history" switch on Sales Order and Sales Invoice. When it is on and the cursor is on an item line, two
-// windows on the right show what that item was sold for before: to this customer (top) and to other customers (bottom).
+// "Sales history" switch on Sales Order and Sales Invoice. When it is on and the cursor is on an item line, three
+// windows on the right show the item's last 5 purchases (only for people who may see buying prices), and what it was sold
+// for before: the last 5 to this customer, and to other customers.
 // The line is the one the cursor is on, or the one the mouse is over. Off by default; it stays as set from bill to bill until the page is loaded again.
 // The numbers are asked for ahead (whole bill at once, and the item highlighted in the search list), so moving to another
 // line only reads memory and draws at once.
@@ -32,12 +33,13 @@
 		.vibe-hist-box { position: sticky; top: 102px; height: calc(100vh - 118px); min-height: 320px; display: flex; flex-direction: column; gap: 12px;
 			outline: none; pointer-events: auto; color: var(--text-color); font-size: 12.5px; line-height: 1.3; letter-spacing: 0; }
 		.vibe-hist-box[hidden] { display: none; }
-		/* one window each, half the height, always the same size, so nothing moves from line to line */
+		/* the windows keep the same size, so nothing moves from line to line. The middle one has no names, so it needs less */
 		.vibe-hist-win { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
 			border: 1px solid var(--border-color); border-radius: 10px; background: var(--fg-color, var(--card-bg)); }
-		.vibe-hist-title { flex: none; padding: 10px 12px 9px; font-size: 13px; font-weight: 600; }
+		.vibe-hist-win.mine { flex: 0 0 204px; }
+		.vibe-hist-title { flex: none; padding: 7px 12px 6px; font-size: 13px; font-weight: 600; }
 		.vibe-hist-title > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-		.vibe-hist-title small { margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+		.vibe-hist-title small { margin-top: 1px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
 		.vibe-hist-body { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 		@media (min-width: 1480px) {
 			.vibe-hist-pane { padding-right: 396px; }
@@ -47,11 +49,13 @@
 			.vibe-hist-pane { padding-right: 456px; }
 			.vibe-hist-col { width: 456px; }
 		}
-		.vibe-hist-col.under { position: static; width: auto; height: 270px; padding: 10px 0 0; }
-		.vibe-hist-col.under .vibe-hist-box { position: static; height: 260px; min-height: 0; flex-direction: row; }
+		.vibe-hist-col.under { position: static; width: auto; height: auto; padding: 10px 0 0; }
+		.vibe-hist-col.under .vibe-hist-box { position: static; height: auto; min-height: 0; flex-flow: row wrap; }
+		.vibe-hist-col.under .vibe-hist-win { flex: 1 1 40%; height: 250px; }
+		.vibe-hist-col.under .vibe-hist-win.bought { flex: 1 0 100%; height: 204px; }
 		/* a ledger page: ink rules above and below the headings, hairlines for rows and columns */
 		.vibe-hist-box table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
-		.vibe-hist-box :is(th, td) { height: 28px; padding: 4px 7px; vertical-align: middle; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+		.vibe-hist-box :is(th, td) { height: 26px; padding: 3px 7px; vertical-align: middle; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 			border-bottom: 1px solid var(--border-color); border-left: 1px solid var(--border-color); }
 		.vibe-hist-box :is(th, td):first-child { border-left: 0; padding-left: 12px; }
 		.vibe-hist-box :is(th, td):last-child { padding-right: 12px; }
@@ -64,6 +68,11 @@
 		/* a long customer name takes a second line instead of being cut */
 		.vibe-hist-box .c { white-space: normal; }
 		.vibe-hist-box .c div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+		/* a low screen: names on one line (whole on mouse-over), so all 5 rows show */
+		@media (max-height: 850px) {
+			.vibe-hist-col:not(.under) .c div { display: block; text-overflow: ellipsis; white-space: nowrap; }
+			.vibe-hist-col:not(.under) .r { width: 76px; }
+		}
 		.vibe-hist-box td.d { color: var(--text-muted); }
 		.vibe-hist-box td.r { font-weight: 600; }
 		.vibe-hist-box .draft td.r { font-weight: 400; } /* a draft's rate is not final yet */
@@ -72,7 +81,8 @@
 	document.head.appendChild(css);
 
 	let on = false;
-	let cache = {}; // company|customer|item: { state: "loading" | "ready" | "failed", mine, others }
+	let cache = {}; // company|customer|item: { state: "loading" | "ready" | "failed", bought, mine, others }
+	let costs = true; // this login may see buying prices: known from the first answer
 	let round = 0; // goes up when the cache is cleared, so an answer asked for before that is dropped
 	let openDoc = ""; // the document the cache belongs to
 	let lastRow = null; // the line the cursor was on last
@@ -102,20 +112,24 @@
 			method: "POST",
 			signal: stop.signal,
 			headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, Accept: "application/json" },
-			body: new URLSearchParams({ company: company || "", customer, items: JSON.stringify(items), exclude: name || "" }),
+			body: new URLSearchParams({ company: company || "", customer: customer || "", items: JSON.stringify(items), exclude: name || "" }),
 		}).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((r) => r.message || {}).catch(() => ({})).then((got) => {
 			clearTimeout(timer);
 			if (mark !== round) return;
 			items.forEach((item, i) => {
 				const h = got[item];
-				mine[keys[i]] = h ? { state: "ready", mine: table(h.mine, company), others: table(h.others, company, true) } : { state: "failed" };
+				mine[keys[i]] = h ? {
+					state: "ready",
+					bought: h.bought && table(h.bought, company, "supplier"), // missing: this login may not see buying prices
+					mine: table(h.mine, company), others: table(h.others, company, "customer"),
+				} : { state: "failed" };
 			});
 			draw();
 		});
 	};
 	// asks only for what is not here yet and not on its way
 	const need = (frm, items, retry) => {
-		if (!on || !frm.doc.customer) return;
+		if (!on) return;
 		const want = [...new Set(items)].filter((i) => {
 			const c = i && cache[keyOf(frm, i)];
 			return i && (!c || (retry && c.state === "failed"));
@@ -125,8 +139,8 @@
 	const needAll = (frm, retry) => need(frm, (frm.doc.items || []).map((r) => r.item_code), retry);
 
 	// ---- drawing ----
-	const table = (rows, company, others) => {
-		if (!rows || !rows.length) return `<div class="vibe-hist-quiet">${__("Not sold before")}</div>`;
+	const table = (rows, company, party) => {
+		if (!rows || !rows.length) return `<div class="vibe-hist-quiet">${party === "supplier" ? __("Not purchased before") : __("Not sold before")}</div>`;
 		const currency = (frappe.get_doc(":Company", company) || {}).default_currency || frappe.boot.sysdefaults.currency;
 		// the currency and the unit go in the headings, so the columns hold only numbers. Mixed units: beside each quantity
 		const sign = esc(get_currency_symbol(currency) || currency);
@@ -135,11 +149,11 @@
 		const money = (v) => esc(format_number(v, get_number_format(currency), 2));
 		const line = (r) => {
 			const qty = esc(format_number(r.qty, null, flt(r.qty) % 1 ? 2 : 0) + (uoms.length > 1 && r.uom ? ` ${r.uom}` : ""));
-			return `<tr title="${esc(r.name)}${r.draft ? ` (${__("Draft")})` : ""}"${r.draft ? ` class="draft"` : ""}><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${others ? `<td class="c" title="${esc(r.customer)}"><div>${esc(r.customer)}</div></td>` : ""}
-				<td class="n q">${qty}</td><td class="n r">${money(r.rate)}</td>${others ? "" : `<td class="n">${money(flt(r.qty) * flt(r.rate))}</td>`}</tr>`;
+			return `<tr title="${esc(r.name)}${r.draft ? ` (${__("Draft")})` : ""}"${r.draft ? ` class="draft"` : ""}><td class="d">${esc(moment(r.date).format("D MMM YY"))}</td>${party ? `<td class="c" title="${esc(r[party])}"><div>${esc(r[party])}</div></td>` : ""}
+				<td class="n q">${qty}</td><td class="n r">${money(r.rate)}</td>${party ? "" : `<td class="n">${money(flt(r.qty) * flt(r.rate))}</td>`}</tr>`;
 		};
-		return `<table><thead><tr><th class="d">${__("Date")}</th>${others ? `<th>${__("Customer")}</th>` : ""}
-			<th class="n q">${__("Qty")}${unit}</th><th class="n r">${__("Rate")} ${sign}</th>${others ? "" : `<th class="n">${__("Amount")} ${sign}</th>`}</tr></thead><tbody>${rows.map(line).join("")}</tbody></table>`;
+		return `<table><thead><tr><th class="d">${__("Date")}</th>${party ? `<th>${party === "supplier" ? __("Supplier") : __("Customer")}</th>` : ""}
+			<th class="n q">${__("Qty")}${unit}</th><th class="n r">${__("Rate")} ${sign}</th>${party ? "" : `<th class="n">${__("Amount")} ${sign}</th>`}</tr></thead><tbody>${rows.map(line).join("")}</tbody></table>`;
 	};
 
 	// the item line the cursor is on
@@ -154,15 +168,17 @@
 		if (!row || !row.item_code) return "";
 		// not row.item_name: just after a pick that is still the item before
 		const item = esc(frappe.utils.get_link_title("Item", row.item_code) || row.item_code);
-		const win = (title, body) => `<div class="vibe-hist-win"><div class="vibe-hist-title"><span>${title}</span><small>${item}</small></div><div class="vibe-hist-body">${body}</div></div>`;
+		const win = (title, body, kind = "") => `<div class="vibe-hist-win ${kind}"><div class="vibe-hist-title"><span>${title}</span><small>${item}</small></div><div class="vibe-hist-body">${body}</div></div>`;
 		const quiet = (t) => `<div class="vibe-hist-quiet">${t}</div>`;
-		const c = frm.doc.customer && cache[keyOf(frm, row.item_code)];
+		const c = cache[keyOf(frm, row.item_code)];
 		let wait = "";
-		if (!frm.doc.customer) wait = quiet(__("Pick the customer to see the sales history."));
-		else if (!c || c.state === "loading") wait = quiet(__("Loading..."));
-		else if (c.state === "failed") wait = quiet(__("Could not load the sales history. It is tried again on the next line."));
+		if (!c || c.state === "loading") wait = quiet(__("Loading..."));
+		else if (c.state === "failed") wait = quiet(__("Could not load the history. It is tried again on the next line."));
+		else costs = !!c.bought;
+		const pick = frm.doc.customer ? "" : quiet(__("Pick the customer to see the sales history."));
 		const who = frm.doc.customer ? __("Sold to {0}", [esc(frm.doc.customer_name || frm.doc.customer)]) : __("Sold to this customer");
-		return win(who, wait || c.mine) + win(__("Sold to other customers"), wait || c.others);
+		return (costs ? win(__("Purchased from"), wait || c.bought, "bought") : "")
+			+ win(who, pick || wait || c.mine, "mine") + win(__("Sold to other customers"), pick || wait || c.others);
 	};
 
 	const draw = () => {
@@ -214,7 +230,7 @@
 		}
 		btn.setAttribute("aria-checked", String(on));
 		pane.classList.toggle("vibe-hist-pane", on && !under);
-		$(frm.wrapper)[0].classList.toggle("vibe-hist-on", on && !under);
+		$(frm.wrapper)[0].classList.toggle("vibe-hist-on", on);
 		col.classList.toggle("under", under);
 		if (!on) {
 			col.remove();
