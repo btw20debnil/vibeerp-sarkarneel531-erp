@@ -399,8 +399,6 @@ doc_events.setdefault("Payment Entry", {})["before_validate"] = _vp_add(
 doc_events["Payment Entry"]["before_insert"] = _vp_add(doc_events["Payment Entry"].get("before_insert"),
                                                        "sarkarneel531_erp.vibe_parts.tally_voucher.set_number")
 doctype_list_js["Payment Entry"] = _vp_add(doctype_list_js.get("Payment Entry"), "public/js/vibe_payment_entry_list.js")
-# the money buttons on the Payment Entry, Sales Invoice and Purchase Invoice lists
-app_include_js = _vp_add(app_include_js, _vp_tag("/assets/sarkarneel531_erp/js/vibe_money_buttons.js"))
 
 # --- Store Transaction: a store sends money to the head, the head receives it (store_transaction.py) ---
 after_install = _vp_add(after_install, "sarkarneel531_erp.vibe_parts.store_transaction.setup")

@@ -345,7 +345,19 @@
 			}
 		}
 	}, true);
-	// the buttons on the lists: vibe_money_buttons.js
+	// the Payment Entry list: Payment (F5) and Receive (F6) buttons, and the vouchers made that way
+	const listButtons = () => {
+		const l = window.cur_list;
+		if (!l || l.doctype !== "Payment Entry" || !l.page || l.page.vibe_vouchers) return;
+		l.page.vibe_vouchers = true;
+		l.page.add_inner_button(__("Payment (F5)"), () => newVoucher("Payment"));
+		l.page.add_inner_button(__("Receive (F6)"), () => newVoucher("Receive"));
+		l.page.add_inner_button(__("Vouchers only"), () => l.filter_area.add([["Payment Entry", "custom_voucher_no", "is", "set"]]));
+	};
+	const watchList = () => { [300, 1000, 2500].forEach((ms) => setTimeout(listButtons, ms)); };
+	if (frappe.router && frappe.router.on) frappe.router.on("change", watchList);
+	$(document).on("page-change", watchList);
+	watchList();
 
 	// Payment / Receive: Enter on an empty Particulars line accepts the voucher (before the table's own Enter)
 	window.addEventListener("keydown", (e) => {
