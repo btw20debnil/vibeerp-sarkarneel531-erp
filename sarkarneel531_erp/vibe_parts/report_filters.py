@@ -1,75 +1,36 @@
-"""General Ledger gets a Voucher Type filter (the Day Book already has one), for example to show only Sales Invoices.
-The filter is taken out of the report's filters and added to its SQL conditions, so the opening balance, totals and
-running balance are worked out by ERPNext on the chosen vouchers only."""
+"""General Ledger: a Voucher Type filter (the Day Book already has one), and which bills can still be sent to the head store."""
 import frappe
-from frappe.desk import query_report
 
-_FLAG = "vibe_gl_voucher_type"
-_patched = False
+VOUCHERS = {"Sales Invoice", "Purchase Invoice", "Payment Entry", "Journal Entry", "Stock Entry", "Delivery Note", "Purchase Receipt"}
 
 
-def _patch():
-    global _patched
-    if _patched:
-        return
-    from erpnext.accounts.report.general_ledger import general_ledger as gl
-
-    original = gl.get_conditions
-
-    def get_conditions(filters):
-        base = original(filters)
-        vt = frappe.local.flags.get(_FLAG)
-        if vt:
-            base = (base + " " if base else "") + f"and voucher_type = {frappe.db.escape(vt)}"
-        return base
-
-    gl.get_conditions = get_conditions
-    _patched = True
+def ledger_conditions(user=None, doctype=None):
+    """The ledger opened with a Voucher Type shows only those entries. ERPNext adds this to its own conditions, so the opening
+    balance, totals and running balance are its own, worked out on the chosen vouchers."""
+    asked = frappe.form_dict if getattr(frappe.local, "form_dict", None) else {}
+    if asked.get("report_name") != "General Ledger":
+        return ""
+    filters = frappe.parse_json(asked.get("filters") or "{}")
+    chosen = filters.get("voucher_type") if isinstance(filters, dict) else None
+    return f"`tabGL Entry`.`voucher_type` = {frappe.db.escape(chosen)}" if chosen in VOUCHERS else ""
 
 
-@frappe.whitelist()
-@frappe.read_only()
-def run(report_name: str, filters=None, user=None, ignore_prepared_report: bool = False, custom_columns=None,
-        is_tree: bool = False, parent_field=None, are_default_filters: bool = True, js_filters=None):
-    """ERPNext's own report run, with the General Ledger's Voucher Type filter handled first."""
-    from sarkarneel531_erp.vibe_parts.store_walls import _for_report
-
-    flt = frappe.parse_json(filters) if isinstance(filters, str) else (filters or {})
-    if isinstance(flt, dict):
-        flt = _for_report(report_name, dict(flt))  # another store's company, warehouse, item or party is refused
-    vt = flt.get("voucher_type") if report_name == "General Ledger" and isinstance(flt, dict) else None
-    if vt:
-        _patch()
-        flt = dict(flt)
-        flt.pop("voucher_type")
-        frappe.local.flags[_FLAG] = vt
-    else:
-        frappe.local.flags[_FLAG] = None
-    out = query_report.run(report_name, filters=flt, user=user, ignore_prepared_report=ignore_prepared_report,
-                           custom_columns=custom_columns, is_tree=is_tree, parent_field=parent_field,
-                           are_default_filters=are_default_filters, js_filters=js_filters)
-    if report_name == "General Ledger":
-        _add_send_column(out, flt.get("company"))
-    return out
-
-
-def _add_send_column(out, company):
-    """A "Send to head store" column before Voucher No: on a Branch company's customer rows of a Sales Invoice it holds
-    send:<invoice> (not sent yet: the screen shows a Submit button) or sent."""
-    from sarkarneel531_erp.vibe_parts.company_stores import branch_companies, store_name, head_company
+@frappe.whitelist(methods=["GET", "POST"])
+def sends(company: str, invoices: str | list):
+    """For a Branch company's ledger: {invoice: "sent" or "send"}, and the head store's name. Empty for any other company."""
+    from sarkarneel531_erp.vibe_parts.company_stores import branch_companies, head_company, store_name
     from sarkarneel531_erp.vibe_parts.inter_store import LEG, SOURCE, STORE_SIDE
 
-    if not company or company not in branch_companies() or not isinstance(out, dict) or not out.get("columns"):
-        return
-    cols = out["columns"]
-    at = next((i for i, c in enumerate(cols) if isinstance(c, dict) and c.get("fieldname") == "voucher_no"), None)
-    if at is None:
-        return
-    cols.insert(at, {"label": "Send to " + (store_name(head_company()) or "head store"), "fieldname": "vibe_send",
-                     "fieldtype": "Data", "width": 130})
-    rows = out.get("result") or []
-    names = {r.get("voucher_no") for r in rows if isinstance(r, dict) and r.get("voucher_type") == "Sales Invoice" and r.get("party_type") == "Customer"}
-    sent = set(frappe.get_all("Journal Entry", filters={SOURCE: ["in", list(names)], LEG: STORE_SIDE, "docstatus": 1}, pluck=SOURCE)) if names else set()
-    for r in rows:
-        if isinstance(r, dict) and r.get("voucher_no") in names and r.get("party_type") == "Customer":
-            r["vibe_send"] = "sent" if r["voucher_no"] in sent else "send:" + r["voucher_no"]
+    if company not in branch_companies():
+        return {}
+    names = frappe.parse_json(invoices) if isinstance(invoices, str) else invoices
+    names = frappe.get_list("Sales Invoice", filters={"name": ["in", names], "company": company}, pluck="name", limit_page_length=0) if names else []
+    sent = set(frappe.get_all("Journal Entry", filters={SOURCE: ["in", names], LEG: STORE_SIDE, "docstatus": 1}, pluck=SOURCE)) if names else set()
+    return {"head": store_name(head_company()) or "", "invoices": {n: "sent" if n in sent else "send" for n in names}}
+
+
+def before_download_job(method=None, kwargs=None, transaction_type=None):
+    """A big ledger download is made in the background: its filters are put where ledger_conditions looks for them."""
+    if method == "frappe.desk.query_report.run_export_query_job":
+        form = (kwargs or {}).get("form_params") or {}
+        frappe.local.form_dict = frappe._dict(report_name=form.get("report_name"), filters=form.get("filters"))

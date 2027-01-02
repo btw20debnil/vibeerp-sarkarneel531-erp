@@ -284,9 +284,8 @@ doctype_list_js["Item"] = _vp_add(doctype_list_js.get("Item"), "public/js/vibe_s
 for _dt in ["Purchase Invoice", "Purchase Order", "Purchase Receipt"]:
     doctype_js[_dt] = _vp_add(doctype_js.get(_dt), "public/js/vibe_supplier_by_company.js")
 
-# --- Link boxes (pick-lists) of Item, Customer and Supplier show the login's own store's records by default ---
-override_whitelisted_methods = dict(globals().get("override_whitelisted_methods") or {})
-override_whitelisted_methods["frappe.desk.search.search_link"] = "sarkarneel531_erp.vibe_parts.store_sharing.search_link"
+# --- Link boxes (pick-lists) of Item, Customer and Supplier follow the same store rules as the lists: the
+#     permission_query_conditions above. Nothing of ERPNext or Frappe is replaced by this app. ---
 
 # --- Update Stock (Purchase Invoice) and Maintain Stock (Item) are ticked to start with ---
 after_migrate = _vp_add(after_migrate, 'sarkarneel531_erp.vibe_parts.stock_defaults.setup')
@@ -302,7 +301,8 @@ doc_events.setdefault("Supplier", {})["before_insert"] = _vp_add(doc_events.get(
 
 # --- General Ledger: Voucher Type filter ---
 app_include_js = _vp_add(app_include_js, "/assets/sarkarneel531_erp/js/vibe_gl_voucher_type2.js")
-override_whitelisted_methods["frappe.desk.query_report.run"] = "sarkarneel531_erp.vibe_parts.report_filters.run"
+permission_query_conditions["GL Entry"] = "sarkarneel531_erp.vibe_parts.report_filters.ledger_conditions"
+before_job = _vp_add(globals().get("before_job"), "sarkarneel531_erp.vibe_parts.report_filters.before_download_job")
 
 # --- Selling items that have no cost yet (negative stock) goes through at nil cost ---
 for _dt in ["Sales Invoice", "POS Invoice", "Delivery Note"]:
@@ -343,7 +343,8 @@ has_permission["Item Price"] = _vp_add(has_permission.get("Item Price"), "sarkar
 for _dt, _p in [("Contact", "contact"), ("Address", "address")]:
     permission_query_conditions[_dt] = _vp_add(permission_query_conditions.get(_dt), f"sarkarneel531_erp.vibe_parts.store_walls.{_p}_conditions")
     has_permission[_dt] = _vp_add(has_permission.get(_dt), "sarkarneel531_erp.vibe_parts.store_walls.party_record_has_permission")
-override_whitelisted_methods["frappe.desk.query_report.export_query"] = "sarkarneel531_erp.vibe_parts.store_walls.export_query"
+# a report and its download: what is asked for is checked as soon as Frappe knows who is asking, before the report runs
+auth_hooks = _vp_add(globals().get("auth_hooks"), "sarkarneel531_erp.vibe_parts.store_walls.check_report_request")
 
 # an order has no delivery date here, so the list never calls it Overdue
 doctype_list_js["Sales Order"] = _vp_add(doctype_list_js.get("Sales Order"), "public/js/vibe_no_overdue_list.js")

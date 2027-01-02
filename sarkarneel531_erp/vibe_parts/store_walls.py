@@ -102,16 +102,19 @@ def _may_see(doctype, name):
     return bool(frappe.has_permission(doctype, "read", doc=name) or frappe.has_permission(doctype, "select", doc=name))
 
 
-@frappe.whitelist()
-def export_query():
-    """ERPNext's report download, after the same check."""
-    from frappe.desk import query_report
+REPORT_CALLS = {"frappe.desk.query_report.run", "frappe.desk.query_report.export_query"}
 
-    form = frappe.local.form_dict
+
+def check_report_request():
+    """A report, on the screen or as a download: another store's company, warehouse, item or party is refused. Frappe calls
+    this for every request once it knows the login (auth_hooks); ERPNext's own report then runs as it is."""
+    request, form = getattr(frappe.local, "request", None), frappe.local.form_dict
+    asked = {form.get("cmd"), *(request.path if request else "").split("/")}
+    if not asked & REPORT_CALLS or not my_store():
+        return
     filters = frappe.parse_json(form.get("filters") or "{}")
     if isinstance(filters, dict):
-        form["filters"] = frappe.as_json(_for_report(form.get("report_name"), filters))
-    return query_report.export_query()
+        form["filters"] = frappe.as_json(_for_report(form.get("report_name"), dict(filters)))
 
 
 def _for_report(report_name, filters):
